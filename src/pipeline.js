@@ -5,7 +5,7 @@ import { Progress }             from './progress.js';
 import { securityCheck }        from './security/index.js';
 import { checkDuplicate, fileHashAsync, flushRegistry } from './deduplicator.js';
 import { compressGroup }        from './compressor.js';
-import { mockKiAnalyze }        from './ki.js';
+import { mockKiAnalyze, prepareKiImages } from './ki.js';
 import { exportToCSV }          from './csvExport.js';
 import { FileRouter }           from './fileRouter.js';
 import { RunLogger }            from './runLogger.js';
@@ -81,7 +81,9 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   }
 
   const groups = detected.map(g => g.productImages).filter(g => g.length > 0);
-  const skuByGroupIndex = detected.filter(g => g.productImages.length > 0).map(g => g.sku);
+  const withImages      = detected.filter(g => g.productImages.length > 0);
+  const skuByGroupIndex = withImages.map(g => g.sku);
+  const bagByGroupIndex = withImages.map(g => g.bagImage);
 
   if (groups.length === 0) {
     log.warn('Keine Produktfotos nach Trennbild-Erkennung übrig');
@@ -97,6 +99,7 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   prog1.setPhase('Duplikate');
   const cleanGroups = [];
   const cleanSkus   = [];
+  const cleanBags   = [];
 
   // Hashes parallel berechnen — sync I/O würde den Event-Loop pro Datei blockieren.
   const hashList = await Promise.all(flatForDedup.map(f => fileHashAsync(f).catch(() => null)));
@@ -118,6 +121,7 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
     if (clean.length > 0) {
       cleanGroups.push(clean);
       cleanSkus.push(skuByGroupIndex[gi]);
+      cleanBags.push(bagByGroupIndex[gi]);
     }
   }
   flushRegistry();
@@ -134,6 +138,7 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   const taskFns = cleanGroups.map((group, i) =>
     async () => {
       const sku        = cleanSkus[i];
+      const bagImage   = cleanBags[i];
       const groupLabel = sku && !sku.startsWith('UNKNOWN_')
         ? `produkt-${sku}`
         : `produkt-${String(i + 1).padStart(3, '0')}`;
@@ -148,10 +153,13 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
         return null;
       }
 
-      // Kompression und KI lesen unabhängig vom selben Pfad — parallel laufen lassen
+      // Race-Fix: Die Kompression überschreibt die Bilder in-place. Darum erst die
+      // KI-Bilddaten in den Speicher laden, DANACH Kompression und KI-Netzwerk-Call
+      // parallel — sonst liest die KI eine halb-überschriebene Datei.
+      const prepared = await prepareKiImages(group, bagImage);
       const [compRes, kiRes] = await Promise.allSettled([
         compressGroup(group),
-        mockKiAnalyze(group, { folderName: opts.folderName || '', sku }),
+        mockKiAnalyze(group, { folderName: opts.folderName || '', sku, bagImage, prepared }),
       ]);
 
       const compStats = compRes.status === 'fulfilled' ? compRes.value : { savedMB: '0' };

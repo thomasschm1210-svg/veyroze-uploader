@@ -206,6 +206,11 @@ const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite',
 // Halluzinationen werden durch den geschärften Batch-Prompt + Single-Image-Re-Verifikation
 // in detectSeparatorsBatch abgefangen, sodass flash nicht im Hot-Path nötig ist.
 const SEP_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+// Verify-/Recovery-Pass entscheidet über Produktgrenzen — hier ist Genauigkeit
+// wichtiger als Tempo. Das stärkere 2.5-flash zuerst, damit ein einzelnes,
+// korrekt erkanntes Trennbild nicht fälschlich abgelehnt wird (sonst verschmelzen
+// zwei Produkte zu einer Riesengruppe). Es sind nur wenige, parallele Einzelbild-Calls.
+const SEP_VERIFY_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest'];
 const RETRYABLE = new Set([429, 503]);
 
 // Globale Modell-Blacklist: ein Modell, das in den letzten 30s mit 503/500/Timeout
@@ -228,53 +233,92 @@ function clearModelBlacklist(name) {
   modelBlacklist.delete(name);
 }
 
+// Hard-Quota-Breaker: Sobald EIN Call ein 429 auch nach dem 3.5s-Retry behält, ist
+// es das Tages-Limit (kein transientes Throttling). Dann scheitern alle weiteren
+// Calls SOFORT (ohne 3.5s-Retry) — sonst wartet ein quota-blockierter Lauf
+// minutenlang (3.5s × Modelle × Bilder) auf ein Ergebnis, das sicher "Tageslimit"
+// lautet. Nach der TTL wird wieder normal versucht (Quota könnte zurückgesetzt sein).
+let hardQuotaTrippedAt = 0;
+const HARD_QUOTA_TTL_MS = 60_000;
+function isHardQuotaTripped() {
+  if (!hardQuotaTrippedAt) return false;
+  if (Date.now() - hardQuotaTrippedAt > HARD_QUOTA_TTL_MS) { hardQuotaTrippedAt = 0; return false; }
+  return true;
+}
+function tripHardQuota() { hardQuotaTrippedAt = Date.now(); }
+
 // Aufruf eines Gemini-Modells mit schnellem Fallback.
 // - 503/500/502/Timeout/Unknown → sofort nächstes Modell (Blacklist 30s)
 // - 429 → kurzer Retry-Versuch nach 3500ms (Gemini empfiehlt ~3s), dann nächstes Modell
 // - 404 (Modell unbekannt) → sofort nächstes Modell
+// Blacklisten NUR bei echter Server-Überlastung / Nicht-Verfügbarkeit (5xx, 404).
+// NICHT bei Timeout (kommt meist vom großen Payload, nicht vom toten Modell) und
+// NICHT bei 429 (Quota/Throttling). Sonst löst ein einzelner langsamer Call eine
+// Blacklist-Kaskade aus, die alle parallelen Worker mitreißt und den Lauf killt.
+function shouldBlacklist(status, isTimeout) {
+  if (isTimeout) return false;
+  return status === 404 || (status >= 500 && status < 600);
+}
+
 async function callGeminiModel(modelName, contents, opts = {}) {
+  const timeoutMs = opts.timeoutMs ?? GEMINI_TIMEOUT_MS;
   const model = genAI.getGenerativeModel({
     model: modelName,
     ...(opts.config ? { generationConfig: opts.config } : {}),
   });
   try {
-    const result = await withTimeout(model.generateContent(contents), GEMINI_TIMEOUT_MS);
+    const result = await withTimeout(model.generateContent(contents), timeoutMs);
     clearModelBlacklist(modelName);
     return { ok: true, text: result.response.text().trim() };
   } catch (err) {
     const status = err?.status;
     if (status === 429) {
-      // 429 ist im Free-Tier oft ein hartes Tages-Limit, nicht throttling.
-      // Ein kurzer Retry lohnt sich nur bei kurzfristigem Throttling — beim Hard-Quota
-      // bringt es nichts. Wir warten 3.5s (Gemini's Empfehlung) und versuchen 1×.
+      // Quota schon als hart erkannt → sofort scheitern statt 3.5s zu warten.
+      if (isHardQuotaTripped()) {
+        return { ok: false, status: 429, error: err, isQuota: true };
+      }
+      // Sonst: einmal 3.5s warten + Retry (fängt transientes Throttling ab).
       await new Promise(r => setTimeout(r, 3500));
       try {
-        const result = await withTimeout(model.generateContent(contents), GEMINI_TIMEOUT_MS);
+        const result = await withTimeout(model.generateContent(contents), timeoutMs);
         clearModelBlacklist(modelName);
         return { ok: true, text: result.response.text().trim() };
       } catch (err2) {
-        blacklistModel(modelName);
+        // 429 auch nach Retry = Tages-Limit → Breaker für den Rest des Laufs aktivieren.
+        if (err2?.status === 429) tripHardQuota();
+        if (shouldBlacklist(err2?.status, err2?.isTimeout)) blacklistModel(modelName);
         return { ok: false, status: err2?.status, error: err2, isTimeout: err2?.isTimeout, isQuota: err2?.status === 429 };
       }
     }
-    blacklistModel(modelName);
+    if (shouldBlacklist(status, err?.isTimeout)) blacklistModel(modelName);
     return { ok: false, status, error: err, isTimeout: err?.isTimeout };
   }
 }
 
 async function callGemini(imageParts) {
+  const contents = [PROMPT, ...imageParts];
+  const cfg = { config: { temperature: 0 }, timeoutMs: KI_TIMEOUT_MS };
   let lastError = null;
   let allQuota  = true;
-  let attempted = 0;
-  for (const modelName of MODELS) {
-    if (isModelBlacklisted(modelName)) continue;
-    attempted++;
-    const res = await callGeminiModel(modelName, [PROMPT, ...imageParts], { config: { temperature: 0 } });
-    if (res.ok) return res.text;
-    if (res.status !== 429) allQuota = false;
-    lastError = res.error;
+  let totalAttempted = 0;
+
+  // 1. Runde respektiert die Blacklist. Wenn dadurch KEIN Modell versucht wurde
+  // (alle transient gesperrt, z.B. durch parallele Worker), folgt eine 2. Runde,
+  // die die Blacklist ignoriert — besser ein später Erfolg als ein toter Lauf.
+  for (const ignoreBlacklist of [false, true]) {
+    let attempted = 0;
+    for (const modelName of MODELS) {
+      if (!ignoreBlacklist && isModelBlacklisted(modelName)) continue;
+      attempted++; totalAttempted++;
+      const res = await callGeminiModel(modelName, contents, cfg);
+      if (res.ok) return res.text;
+      if (res.status !== 429) allQuota = false;
+      lastError = res.error;
+    }
+    if (attempted > 0) break;
   }
-  if (attempted > 0 && allQuota) {
+
+  if (totalAttempted > 0 && allQuota) {
     const err = new Error('Gemini-API Tageslimit erreicht (Free-Tier). Bitte später erneut versuchen oder Billing aktivieren.');
     err.isQuotaError = true;
     throw err;
@@ -312,7 +356,14 @@ STRICT RULES — read carefully, these are non-negotiable:
 
 const SEP_CHUNK_SIZE        = 12;
 const SEP_CHUNK_CONCURRENCY = 5;
+// Verify- und Recovery-Pass schicken nur EIN winziges 512px-Bild pro Call —
+// die laufen deutlich schneller als die 12er-Batches und vertragen mehr Parallelität.
+// Höhere Concurrency halbiert hier die Wall-Time für typische Läufe.
+const SEP_VERIFY_CONCURRENCY = 10;
 const GEMINI_TIMEOUT_MS     = 15_000;
+// KI-Calls schicken bis zu ~10 Bilder bei 800px — deutlich größerer Payload als die
+// 512px-Trennbild-Calls. 15s reichten nicht und lösten Timeouts + Kaskaden aus.
+const KI_TIMEOUT_MS         = 45_000;
 
 const SEP_SINGLE_PROMPT = `Look at this ONE image. Is it a separator photo?
 
@@ -343,30 +394,37 @@ function withTimeout(promise, ms) {
 
 async function detectSeparatorsChunk(parts) {
   let lastFail = { failReason: 'all-models-exhausted', modelUsed: null };
-  for (const modelName of SEP_MODELS) {
-    if (isModelBlacklisted(modelName)) continue;
-    const res = await callGeminiModel(modelName, [SEP_BATCH_PROMPT, ...parts]);
-    if (!res.ok) {
-      lastFail = { items: null, modelUsed: modelName, failReason: res.isTimeout ? 'timeout' : (res.error?.message || `status-${res.status || 'unknown'}`) };
-      continue;
-    }
-    const match = res.text.match(/\[[\s\S]*\]/);
-    if (!match) return { items: null, modelUsed: modelName, failReason: 'no-json' };
-    let arr;
-    try { arr = JSON.parse(match[0]); }
-    catch { return { items: null, modelUsed: modelName, failReason: 'json-parse' }; }
-    const items = parts.map((_, i) => {
-      const item = arr.find(a => a && a.i === i);
-      const sku  = item?.sku;
-      if (sku != null) {
-        const cleaned = String(sku).trim().replace(/\s+/g, '');
-        if (/^\d{4,8}$/.test(cleaned))
-          return { isSeparator: true, sku: cleaned };
-        return { isSeparator: false, sku: null, rejectedSku: cleaned };
+  // Erst Blacklist respektieren, dann (falls dadurch kein Modell lief) ignorieren —
+  // sonst kann eine transiente Sperre einen ganzen Chunk fälschlich scheitern lassen.
+  for (const ignoreBlacklist of [false, true]) {
+    let attempted = 0;
+    for (const modelName of SEP_MODELS) {
+      if (!ignoreBlacklist && isModelBlacklisted(modelName)) continue;
+      attempted++;
+      const res = await callGeminiModel(modelName, [SEP_BATCH_PROMPT, ...parts]);
+      if (!res.ok) {
+        lastFail = { items: null, modelUsed: modelName, failReason: res.isTimeout ? 'timeout' : (res.error?.message || `status-${res.status || 'unknown'}`) };
+        continue;
       }
-      return { isSeparator: false, sku: null };
-    });
-    return { items, modelUsed: modelName, failReason: null };
+      const match = res.text.match(/\[[\s\S]*\]/);
+      if (!match) return { items: null, modelUsed: modelName, failReason: 'no-json' };
+      let arr;
+      try { arr = JSON.parse(match[0]); }
+      catch { return { items: null, modelUsed: modelName, failReason: 'json-parse' }; }
+      const items = parts.map((_, i) => {
+        const item = arr.find(a => a && a.i === i);
+        const sku  = item?.sku;
+        if (sku != null) {
+          const cleaned = String(sku).trim().replace(/\s+/g, '');
+          if (/^\d{4,8}$/.test(cleaned))
+            return { isSeparator: true, sku: cleaned };
+          return { isSeparator: false, sku: null, rejectedSku: cleaned };
+        }
+        return { isSeparator: false, sku: null };
+      });
+      return { items, modelUsed: modelName, failReason: null };
+    }
+    if (attempted > 0) break;
   }
   return lastFail;
 }
@@ -379,23 +437,31 @@ async function verifySeparatorSingle(imagePath, cachedPart) {
     catch { return { sku: null, modelUsed: null, failReason: 'preprocess' }; }
   }
   let lastFailReason = 'all-models-exhausted';
-  for (const modelName of SEP_MODELS) {
-    if (isModelBlacklisted(modelName)) continue;
-    const res = await callGeminiModel(modelName, [SEP_SINGLE_PROMPT, part]);
-    if (!res.ok) {
-      lastFailReason = res.isTimeout ? 'timeout' : (res.error?.message || `status-${res.status || 'unknown'}`);
-      continue;
+  // Zwei Pässe wie bei callGemini: erst Blacklist respektieren, dann (falls dadurch
+  // kein Modell lief) ignorieren. Sonst lehnt der Verify-Pass ein echtes Trennbild
+  // ab, nur weil gerade alle Modelle transient gesperrt sind → falsche Gruppen.
+  for (const ignoreBlacklist of [false, true]) {
+    let attempted = 0;
+    for (const modelName of SEP_VERIFY_MODELS) {
+      if (!ignoreBlacklist && isModelBlacklisted(modelName)) continue;
+      attempted++;
+      const res = await callGeminiModel(modelName, [SEP_SINGLE_PROMPT, part]);
+      if (!res.ok) {
+        lastFailReason = res.isTimeout ? 'timeout' : (res.error?.message || `status-${res.status || 'unknown'}`);
+        continue;
+      }
+      const match = res.text.match(/\{[\s\S]*\}/);
+      if (!match) return { sku: null, modelUsed: modelName };
+      let obj;
+      try { obj = JSON.parse(match[0]); }
+      catch { return { sku: null, modelUsed: modelName }; }
+      const sku = obj?.sku;
+      if (sku == null) return { sku: null, modelUsed: modelName };
+      const cleaned = String(sku).trim().replace(/\s+/g, '');
+      if (/^\d{4,8}$/.test(cleaned)) return { sku: cleaned, modelUsed: modelName };
+      return { sku: null, modelUsed: modelName };
     }
-    const match = res.text.match(/\{[\s\S]*\}/);
-    if (!match) return { sku: null, modelUsed: modelName };
-    let obj;
-    try { obj = JSON.parse(match[0]); }
-    catch { return { sku: null, modelUsed: modelName }; }
-    const sku = obj?.sku;
-    if (sku == null) return { sku: null, modelUsed: modelName };
-    const cleaned = String(sku).trim().replace(/\s+/g, '');
-    if (/^\d{4,8}$/.test(cleaned)) return { sku: cleaned, modelUsed: modelName };
-    return { sku: null, modelUsed: modelName };
+    if (attempted > 0) break;
   }
   return { sku: null, modelUsed: null, failReason: lastFailReason };
 }
@@ -461,7 +527,12 @@ export async function detectSeparatorsBatch(imagePaths, onChunkDone) {
         const idx = hitIndices[vNext++];
         const batchSku = results[idx].sku;
         const single = await verifySeparatorSingle(imagePaths[idx], partsCache[idx]);
-        if (!single.sku) {
+        if (!single.sku && !single.modelUsed) {
+          // Verify konnte kein Modell erreichen (Quota/Fehler) — das ist KEIN
+          // "ist-kein-Trennbild"-Urteil. Batch-Ergebnis behalten statt eine echte
+          // Produktgrenze zu zerstören (würde sonst zwei Produkte verschmelzen).
+          results[idx] = { ...results[idx], verified: null, verifyMismatch: 'verify-unreachable' };
+        } else if (!single.sku) {
           results[idx] = {
             ...results[idx],
             isSeparator:    false,
@@ -488,20 +559,23 @@ export async function detectSeparatorsBatch(imagePaths, onChunkDone) {
       }
     }
     await Promise.all(Array.from(
-      { length: Math.min(SEP_CHUNK_CONCURRENCY, hitIndices.length) },
+      { length: Math.min(SEP_VERIFY_CONCURRENCY, hitIndices.length) },
       verifyWorker,
     ));
   }
 
   // Recovery-Pass: bei einer Halluzination (rejectedSku) liegt die echte Tüte oft
   // in unmittelbarer Nähe — der Batch hat sie übersehen, weil er fälschlich die SKU
-  // auf das Nachbarbild geschoben hat. Wir prüfen darum die Negativ-Bilder im
-  // selben Cluster (zwischen den nächsten akzeptierten Separatoren) einzeln nach.
+  // auf das Nachbarbild geschoben hat. Eine übersehene Tüte wäre direkt benachbart,
+  // nicht viele Bilder entfernt — darum nur ±RADIUS prüfen statt den ganzen Cluster.
+  // Ohne diese Grenze löst EINE Halluzination in einer großen Gruppe Dutzende
+  // Einzel-Calls aus (Zeit + Quota), die fast immer nichts finden.
+  const RECOVERY_RADIUS = 2;
   const recheckSet = new Set();
   for (let i = 0; i < results.length; i++) {
     if (!(results[i]?.rejectedSku && !results[i]?.isSeparator)) continue;
-    for (let s = i - 1; s >= 0 && !results[s]?.isSeparator; s--) recheckSet.add(s);
-    for (let e = i + 1; e < results.length && !results[e]?.isSeparator; e++) recheckSet.add(e);
+    for (let s = i - 1; s >= Math.max(0, i - RECOVERY_RADIUS) && !results[s]?.isSeparator; s--) recheckSet.add(s);
+    for (let e = i + 1; e <= Math.min(results.length - 1, i + RECOVERY_RADIUS) && !results[e]?.isSeparator; e++) recheckSet.add(e);
     recheckSet.delete(i);
   }
   const recheckIndices = [...recheckSet];
@@ -524,7 +598,7 @@ export async function detectSeparatorsBatch(imagePaths, onChunkDone) {
       }
     }
     await Promise.all(Array.from(
-      { length: Math.min(SEP_CHUNK_CONCURRENCY, recheckIndices.length) },
+      { length: Math.min(SEP_VERIFY_CONCURRENCY, recheckIndices.length) },
       recheckWorker,
     ));
   }
@@ -564,11 +638,25 @@ function selectKiImages(imageFiles) {
   return [...selected].sort((a, b) => a - b).map(i => imageFiles[i]);
 }
 
+// Lädt die KI-Bilddaten in den Speicher (base64). MUSS abgeschlossen sein, BEVOR
+// die Kompression die Quelldateien in-place überschreibt — sonst liest sharp eine
+// halb-ersetzte Datei und die KI bekommt ein korruptes Bild (intermittierender Defekt).
+// Das Trennbild (Tüte) wird NICHT mitgeschickt: es trägt keine Produktinfo, die SKU
+// kommt aus der Trennbild-Erkennung. Ein Bild weniger pro Produkt = schnellere Antwort.
+export async function prepareKiImages(imageFiles, bagImage = null) {
+  if (!genAI) return null;
+  const candidates = bagImage && imageFiles.some(f => f !== bagImage)
+    ? imageFiles.filter(f => f !== bagImage)
+    : imageFiles;
+  const files = selectKiImages(candidates.slice(0, 90));
+  const imageParts = await Promise.all(files.map(toKiInlinePart));
+  return { files, imageParts };
+}
+
 export async function mockKiAnalyze(imageFiles, opts = {}) {
   if (!genAI) return runMock(imageFiles);
 
-  const files = selectKiImages(imageFiles.slice(0, 90));
-  const imageParts = await Promise.all(files.map(toKiInlinePart));
+  const { files, imageParts } = opts.prepared || await prepareKiImages(imageFiles, opts.bagImage);
 
   const raw = await callGemini(imageParts);
 
@@ -614,10 +702,18 @@ export async function mockKiAnalyze(imageFiles, opts = {}) {
     [...utilitySet, ...measSet].map(i => filesToInputIdx[i]).filter(i => i >= 0)
   );
 
+  // Das Trennbild (Tüte mit handschriftlicher SKU) ist immer eine Utility-Aufnahme.
+  // Wir kennen es aus der Gruppierung und schließen es deterministisch aus, statt
+  // uns auf die KI-Klassifikation zu verlassen — sonst landet die Tüte im Listing.
+  if (opts.bagImage) {
+    const bagIdx = imageFiles.indexOf(opts.bagImage);
+    if (bagIdx >= 0) inputUtilitySet.add(bagIdx);
+  }
+
   // KI-Order zuerst (Front, Back, Badge, Patch), dann verbleibende echte Produktfotos.
   const orderedInputIdx = orderList
     .map(i => filesToInputIdx[i])
-    .filter(i => i >= 0);
+    .filter(i => i >= 0 && !inputUtilitySet.has(i));
   const seen = new Set(orderedInputIdx);
   const remaining = imageFiles
     .map((_, i) => i)
