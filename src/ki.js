@@ -233,6 +233,20 @@ function clearModelBlacklist(name) {
   modelBlacklist.delete(name);
 }
 
+// Hard-Quota-Breaker: Sobald EIN Call ein 429 auch nach dem 3.5s-Retry behält, ist
+// es das Tages-Limit (kein transientes Throttling). Dann scheitern alle weiteren
+// Calls SOFORT (ohne 3.5s-Retry) — sonst wartet ein quota-blockierter Lauf
+// minutenlang (3.5s × Modelle × Bilder) auf ein Ergebnis, das sicher "Tageslimit"
+// lautet. Nach der TTL wird wieder normal versucht (Quota könnte zurückgesetzt sein).
+let hardQuotaTrippedAt = 0;
+const HARD_QUOTA_TTL_MS = 60_000;
+function isHardQuotaTripped() {
+  if (!hardQuotaTrippedAt) return false;
+  if (Date.now() - hardQuotaTrippedAt > HARD_QUOTA_TTL_MS) { hardQuotaTrippedAt = 0; return false; }
+  return true;
+}
+function tripHardQuota() { hardQuotaTrippedAt = Date.now(); }
+
 // Aufruf eines Gemini-Modells mit schnellem Fallback.
 // - 503/500/502/Timeout/Unknown → sofort nächstes Modell (Blacklist 30s)
 // - 429 → kurzer Retry-Versuch nach 3500ms (Gemini empfiehlt ~3s), dann nächstes Modell
@@ -259,15 +273,19 @@ async function callGeminiModel(modelName, contents, opts = {}) {
   } catch (err) {
     const status = err?.status;
     if (status === 429) {
-      // 429 ist im Free-Tier oft ein hartes Tages-Limit, nicht throttling.
-      // Ein kurzer Retry lohnt sich nur bei kurzfristigem Throttling — beim Hard-Quota
-      // bringt es nichts. Wir warten 3.5s (Gemini's Empfehlung) und versuchen 1×.
+      // Quota schon als hart erkannt → sofort scheitern statt 3.5s zu warten.
+      if (isHardQuotaTripped()) {
+        return { ok: false, status: 429, error: err, isQuota: true };
+      }
+      // Sonst: einmal 3.5s warten + Retry (fängt transientes Throttling ab).
       await new Promise(r => setTimeout(r, 3500));
       try {
         const result = await withTimeout(model.generateContent(contents), timeoutMs);
         clearModelBlacklist(modelName);
         return { ok: true, text: result.response.text().trim() };
       } catch (err2) {
+        // 429 auch nach Retry = Tages-Limit → Breaker für den Rest des Laufs aktivieren.
+        if (err2?.status === 429) tripHardQuota();
         if (shouldBlacklist(err2?.status, err2?.isTimeout)) blacklistModel(modelName);
         return { ok: false, status: err2?.status, error: err2, isTimeout: err2?.isTimeout, isQuota: err2?.status === 429 };
       }
