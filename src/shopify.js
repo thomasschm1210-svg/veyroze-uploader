@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { sellerConfig } from '../config/seller.config.js';
 
 const COUNTRY_ISO = {
   'Pakistan': 'PK', 'China': 'CN', 'Bangladesch': 'BD', 'Indien': 'IN',
@@ -112,27 +113,27 @@ export async function createShopifyDraft(productData, imageFiles, shop, token) {
     shipping_weight_kg, country_of_origin, hs_code, collections,
   } = productData;
 
-  const title    = titel_vorschlag || [marke, modell, size_corrected].filter(Boolean).join(' ') || 'Jeans';
+  const title    = titel_vorschlag || [marke, modell, size_corrected].filter(Boolean).join(' ') || sellerConfig.title.suffix;
   const bodyHtml = beschreibung ? beschreibung.replace(/\n/g, '<br>') : '';
-  const price    = suggested_price ? parseFloat(suggested_price).toFixed(2) : '0.00';
+  const price    = suggested_price ? parseFloat(suggested_price).toFixed(2) : sellerConfig.defaultPrice;
   const tagStr   = Array.isArray(tags) ? tags.join(', ') : (tags || '');
 
   const created = await shopifyRequest(shop, token, 'POST', 'products.json', {
     product: {
       title,
       body_html: bodyHtml,
-      vendor: 'veyroze',
-      product_type: 'Jeans',
-      status: 'draft',
+      vendor: sellerConfig.vendor,
+      product_type: sellerConfig.productType,
+      status: sellerConfig.statusDefault,
       tags: tagStr,
       variants: [{
         price,
         sku: sku || '',
-        inventory_management: 'shopify',
-        inventory_policy: 'deny',
+        inventory_management: sellerConfig.inventory.management,
+        inventory_policy: sellerConfig.inventory.policy,
         option1: size_corrected || 'Default',
         taxable: taxable ?? false,
-        weight: shipping_weight_kg ?? 0.8,
+        weight: shipping_weight_kg ?? sellerConfig.shipping.defaultWeightKg,
         weight_unit: 'kg',
       }]
     }
@@ -146,16 +147,16 @@ export async function createShopifyDraft(productData, imageFiles, shop, token) {
 
   const setInventory = async () => {
     try {
-      const locationId = await getLocationId(shop, token, 'Veyroze UG');
+      const locationId = await getLocationId(shop, token, sellerConfig.inventory.locationName);
       if (locationId && inventoryItemId) {
         await shopifyRequest(shop, token, 'POST', 'inventory_levels/set.json', {
           inventory_item_id: inventoryItemId,
           location_id:       locationId,
-          available:         1,
+          available:         sellerConfig.inventory.qty,
         });
-        console.log(`  Inventar gesetzt: 1 × Veyroze UG`);
+        console.log(`  Inventar gesetzt: ${sellerConfig.inventory.qty} × ${sellerConfig.inventory.locationName}`);
       } else {
-        warnings.push('Inventar-Standort "Veyroze UG" nicht gefunden');
+        warnings.push(`Inventar-Standort "${sellerConfig.inventory.locationName}" nicht gefunden`);
       }
     } catch (e) {
       warnings.push(`Inventar-Set fehlgeschlagen: ${e.message}`);

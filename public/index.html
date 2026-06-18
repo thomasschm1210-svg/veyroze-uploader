@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Veyroze · Studio</title>
+  <title>SnapList</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23ffffff'/><circle cx='7.5' cy='7.5' r='2' fill='%230b0b0d'/><rect x='11' y='6.3' width='7' height='2.4' rx='1.2' fill='%230b0b0d'/><rect x='6' y='11.3' width='12' height='2.4' rx='1.2' fill='%230b0b0d'/><rect x='6' y='15.6' width='8.5' height='2.4' rx='1.2' fill='%230b0b0d'/></svg>">
   <style>
     /* ── Reset ───────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -81,6 +82,7 @@
       position: relative; z-index: 1;
       min-height: 100vh;
       padding-top: var(--topbar-h);
+      padding-left: 208px;
       padding-bottom: env(safe-area-inset-bottom);
     }
 
@@ -90,7 +92,9 @@
       height: var(--topbar-h);
       padding: 0 28px;
       display: flex; align-items: center; justify-content: space-between;
-      background: rgba(10,10,12,0.96);
+      background: rgba(10,10,12,0.72);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
       border-bottom: 1px solid var(--border);
     }
 
@@ -101,7 +105,28 @@
       display: block;
       filter: drop-shadow(0 0 8px rgba(255,255,255,0.6)) brightness(1.2);
     }
+    .brand-mark { display: inline-flex; flex-shrink: 0; }
+    .brand-mark svg {
+      height: 30px; width: 30px;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.45));
+      transition: transform .25s cubic-bezier(.22,.61,.36,1);
+    }
+    .brand:hover .brand-mark svg { transform: rotate(-4deg) scale(1.05); }
+    .brand-name {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--text-0);
+    }
     .brand-divider { width: 1px; height: 16px; background: var(--border-s); }
+    .demo-pill {
+      font-size: 11px; font-weight: 600; letter-spacing: .03em;
+      color: var(--yellow); background: var(--yellow-bg);
+      border: 1px solid rgba(255,159,10,0.25);
+      padding: 5px 11px; border-radius: 999px; white-space: nowrap;
+    }
+    @media (max-width: 520px) { .demo-pill { font-size: 10px; padding: 4px 9px; } }
     .brand-sub {
       font-size: 13px;
       color: var(--text-2);
@@ -118,6 +143,51 @@
       width: 6px; height: 6px; border-radius: 50%;
       background: var(--green);
       box-shadow: 0 0 10px rgba(48,209,88,0.7);
+    }
+
+    /* ── App navigation (Sidebar Desktop / Bottom-Tabs Mobile) ── */
+    .appnav {
+      position: fixed; z-index: 90;
+      top: var(--topbar-h); left: 0; bottom: 0;
+      width: 208px;
+      display: flex; flex-direction: column; gap: 2px;
+      padding: 16px 12px;
+      background: rgba(10,10,12,0.72);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      border-right: 1px solid var(--border);
+    }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 12px; border-radius: var(--radius-sm);
+      color: var(--text-1); font-size: 14px; font-weight: 500;
+      text-align: left; width: 100%;
+      transition: background .15s, color .15s;
+    }
+    .nav-item .nav-ico { width: 18px; text-align: center; font-size: 15px; opacity: .9; }
+    .nav-item:hover { background: var(--bg-2); color: var(--text-0); }
+    .nav-item.active { background: var(--accent-bg); color: var(--text-0); }
+    .nav-spacer { flex: 1; }
+    .nav-foot { font-size: 11px; color: var(--text-3); padding: 8px 12px; letter-spacing: .04em; }
+
+    @media (max-width: 768px) {
+      .app { padding-left: 0; padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+      .appnav {
+        top: auto; right: 0; bottom: 0;
+        width: auto; height: calc(60px + env(safe-area-inset-bottom));
+        flex-direction: row; gap: 0;
+        padding: 0 0 env(safe-area-inset-bottom);
+        border-right: none; border-top: 1px solid var(--border);
+      }
+      .nav-item {
+        flex: 1; flex-direction: column; gap: 3px;
+        justify-content: center; align-items: center;
+        padding: 8px 4px; font-size: 10px; letter-spacing: .02em; border-radius: 0;
+      }
+      .nav-item .nav-ico { width: auto; font-size: 19px; }
+      .nav-item.active { background: transparent; color: var(--text-0); }
+      .nav-spacer, .nav-foot { display: none; }
+      .new-product-bar { bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
     }
 
     /* ── Screens & Page ──────────────────────── */
@@ -225,8 +295,16 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      margin-bottom: 28px;
+      margin-bottom: 12px;
     }
+    .capture-tip {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: 12.5px; line-height: 1.5;
+      color: var(--text-2);
+      margin-bottom: 24px;
+      padding: 0 2px;
+    }
+    .capture-tip svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; opacity: .8; }
 
     /* ── Photo Guide ─────────────────────────── */
     .photo-guide {
@@ -362,12 +440,26 @@
 
     .empty-state {
       text-align: center;
-      padding: 96px 20px;
+      padding: 56px 24px;
       color: var(--text-2);
       border: 1px dashed var(--border);
       border-radius: var(--radius);
       background: var(--bg-1);
     }
+    .empty-state .icon svg { width: 26px; height: 26px; }
+    .how-strip {
+      display: flex; align-items: center; justify-content: center;
+      gap: 10px; margin-top: 28px; flex-wrap: wrap;
+    }
+    .how-step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-1); }
+    .how-num {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--bg-3); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600; color: var(--text-0);
+    }
+    .how-arrow { color: var(--text-3); }
+    @media (max-width: 520px) { .how-strip { flex-direction: column; gap: 14px; } .how-arrow { transform: rotate(90deg); } }
     .empty-state .icon {
       width: 56px; height: 56px;
       margin: 0 auto 18px;
@@ -742,14 +834,21 @@
       .page { padding: 32px 18px 160px; }
       .page-title { font-size: 28px; }
       .overall-num { font-size: 44px; }
-      .summary-row { grid-template-columns: repeat(2, 1fr); }
+      .summary-row { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 24px; }
+      .summary-card { padding: 18px 16px; }
+      .summary-num { font-size: 28px; }
       .ki-card-fields { grid-template-columns: 1fr; }
+      .ki-card-top { gap: 14px; padding: 16px; }
+      .ki-thumb, .ki-thumb-placeholder { width: 76px; height: 96px; }
+      .ki-brand { font-size: 16.5px; }
+      .ki-card-fields, .ki-card-actions { padding-left: 16px; padding-right: 16px; }
       .new-product-bar { left: 16px; right: 16px; transform: none; bottom: calc(16px + env(safe-area-inset-bottom)); }
       .new-product-bar .btn { flex: 1; }
       .ki-field input,
       .modal-field input,
       .modal-field textarea,
-      .num-stepper input { font-size: 16px; }
+      .num-stepper input,
+      input, textarea, select { font-size: 16px; }
     }
     /* ── Product Modal ───────────────────────────── */
     .modal-overlay {
@@ -883,6 +982,12 @@
     .modal-field input:focus, .modal-field textarea:focus {
       border-color: var(--border-s); background: var(--bg-3);
     }
+    /* AI flagged this field as uncertain — nudge the human to verify it */
+    .modal-field.uncertain input { border-color: rgba(255,159,10,0.45); background: var(--yellow-bg); }
+    .modal-field.uncertain label::after {
+      content: '⚠ check'; margin-left: 8px;
+      color: var(--yellow); font-weight: 600; letter-spacing: .02em; text-transform: none;
+    }
     .measurements-section {
       display: flex; gap: 12px; align-items: flex-start;
       grid-column: 1 / -1;
@@ -902,6 +1007,23 @@
       background: var(--bg-2); border: 1px solid var(--border);
     }
     #measNavBtn { width: 100%; }
+    .meas-col { display: flex; flex-direction: column; gap: 8px; min-width: 240px; }
+    .meas-row { display: flex; align-items: center; gap: 8px; }
+    .meas-row .meas-label {
+      flex: 1; min-width: 0;
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 8px 10px; color: var(--text-0);
+    }
+    .meas-row .num-stepper { width: 150px; flex-shrink: 0; }
+    .meas-del {
+      flex-shrink: 0; width: 28px; height: 28px; border-radius: var(--radius-sm);
+      background: var(--bg-3); color: var(--text-2); font-size: 16px; line-height: 1;
+    }
+    .meas-add {
+      align-self: flex-start;
+      background: var(--bg-3); color: var(--text-1);
+      padding: 6px 12px; border-radius: var(--radius-sm); font-size: 13px;
+    }
     @media (max-width: 520px) {
       .measurements-section { flex-direction: column; gap: 12px; }
       .measurements-fields { flex-direction: column; gap: 8px; width: 100%; }
@@ -951,7 +1073,8 @@
     }
     .step-btn:active, .step-btn:hover { background: var(--bg-4); color: var(--text-0); }
     .modal-footer {
-      display: flex; gap: 10px; padding: 16px 20px;
+      display: flex; gap: 10px;
+      padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
       border-top: 1px solid var(--border); flex-shrink: 0;
     }
     .modal-footer .btn { flex: 1; }
@@ -998,6 +1121,255 @@
     .ki-card:hover .ki-card-delete { opacity: 1; }
     .ki-card-delete:hover { background: var(--red); color: #fff; }
     @media (pointer: coarse) { .ki-card-delete { opacity: 1; } }
+
+    /* ── Touch targets: enlarge tap zones on touch devices (Apple HIG ≥44px) ── */
+    @media (pointer: coarse) {
+      .thumb-remove   { width: 34px; height: 34px; font-size: 17px; top: 4px; right: 4px; }
+      .ki-card-delete { width: 38px; height: 38px; font-size: 17px; }
+      .modal-close    { width: 44px; height: 44px; font-size: 22px; }
+      .meas-del       { width: 40px; height: 40px; font-size: 20px; }
+      .chip, .mode-btn, .lib-filters .chip { min-height: 40px; }
+      .nav-btn        { padding: 10px 0; min-height: 40px; }
+      .modal-field input, .modal-field textarea,
+      .ki-field input, .set-field input, .set-field select,
+      .lib-search { padding: 14px 14px; }
+      .modal-footer .btn, .ki-card-actions .btn { padding: 15px 22px; }
+    }
+
+    /* ── Home / Library / Settings ── */
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .stat-card {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 18px; cursor: pointer;
+    }
+    .stat-num   { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--text-0); line-height: 1.1; }
+    .stat-label { font-size: 12px; color: var(--text-2); margin-top: 4px; letter-spacing: .02em; }
+    @media (max-width: 520px) { .stat-grid { grid-template-columns: 1fr 1fr; } .stat-num { font-size: 22px; } }
+
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 12px; }
+    .section-title { font-size: 15px; font-weight: 600; color: var(--text-0); }
+    .link-btn { font-size: 13px; color: var(--text-1); }
+    .link-btn:hover { color: var(--text-0); }
+
+    .lib-search {
+      width: 100%; background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 11px 14px; color: var(--text-0);
+      margin-bottom: 12px; outline: none;
+    }
+    .lib-search:focus { border-color: var(--border-s); }
+    .lib-filters { display: flex; gap: 8px; margin-bottom: 16px; }
+    .chip {
+      padding: 6px 14px; border-radius: 999px; font-size: 13px;
+      background: var(--bg-2); border: 1px solid var(--border); color: var(--text-1);
+    }
+    .chip.active { background: var(--accent-bg); border-color: var(--border-s); color: var(--text-0); }
+
+    .lib-list { display: flex; flex-direction: column; gap: 10px; }
+    .lib-card {
+      display: flex; align-items: center; gap: 14px;
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px 14px; cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .lib-card:hover { border-color: var(--border-h); background: var(--bg-3); }
+    .lib-thumb {
+      width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm);
+      object-fit: cover; background: var(--bg-3); border: 1px solid var(--border);
+    }
+    .lib-thumb-ph {
+      width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm);
+      background: var(--bg-3); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; color: var(--text-3);
+    }
+    .lib-body { flex: 1; min-width: 0; }
+    .lib-title { font-size: 14px; font-weight: 600; color: var(--text-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lib-meta  { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+    .lib-empty { text-align: center; color: var(--text-2); padding: 48px 20px; font-size: 14px; }
+    .status-badge { flex-shrink: 0; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; letter-spacing: .02em; }
+    .status-draft  { background: var(--bg-3); color: var(--text-1); }
+    .status-pushed { background: var(--green-bg); color: var(--green); }
+
+    .settings-list { display: flex; flex-direction: column; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; background: var(--bg-1); }
+    .settings-key { font-size: 13px; color: var(--text-2); }
+    .settings-val { font-size: 14px; color: var(--text-0); font-weight: 500; text-align: right; }
+
+    .set-form { display: flex; flex-direction: column; gap: 14px; }
+    .set-field { display: flex; flex-direction: column; gap: 6px; }
+    .set-field label { font-size: 12px; color: var(--text-2); letter-spacing: .02em; }
+    .set-field input, .set-field select {
+      width: 100%; background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 10px 12px; color: var(--text-0); outline: none;
+    }
+    .set-field input:focus, .set-field select:focus { border-color: var(--border-s); }
+    .set-check { flex-direction: row; align-items: center; gap: 10px; }
+    .set-check input { width: 18px; height: 18px; flex-shrink: 0; }
+    .set-check label { font-size: 14px; color: var(--text-0); }
+
+    /* ───────────────────────── Motion & polish ───────────────────────── */
+    @keyframes viewFade  { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes pageIn    { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes riseIn    { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes toastIn   { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+    @keyframes shimmer   { from { background-position: -420px 0; } to { background-position: 420px 0; } }
+
+    /* View transitions — opacity on the screen (avoids breaking fixed bars),
+       gentle rise on the inner page content. */
+    .screen.active { animation: viewFade .28s ease; }
+    .screen.active .page { animation: pageIn .38s cubic-bezier(.22,.61,.36,1); }
+
+    /* Card entrances with a short stagger */
+    .stat-grid .stat-card,
+    .lib-list .lib-card,
+    .ki-product-list .ki-card { animation: riseIn .42s cubic-bezier(.22,.61,.36,1) backwards; }
+    .stat-grid .stat-card:nth-child(2) { animation-delay: .05s; }
+    .stat-grid .stat-card:nth-child(3) { animation-delay: .10s; }
+    .stat-grid .stat-card:nth-child(4) { animation-delay: .15s; }
+    .lib-list .lib-card:nth-child(2),  .ki-product-list .ki-card:nth-child(2)  { animation-delay: .04s; }
+    .lib-list .lib-card:nth-child(3),  .ki-product-list .ki-card:nth-child(3)  { animation-delay: .08s; }
+    .lib-list .lib-card:nth-child(4),  .ki-product-list .ki-card:nth-child(4)  { animation-delay: .12s; }
+    .lib-list .lib-card:nth-child(5),  .ki-product-list .ki-card:nth-child(5)  { animation-delay: .16s; }
+    .lib-list .lib-card:nth-child(6),  .ki-product-list .ki-card:nth-child(6)  { animation-delay: .20s; }
+
+    /* Hover lift + depth */
+    .lib-card, .stat-card, .ki-card {
+      transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+    }
+    .lib-card:hover, .ki-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+    .stat-card:hover { transform: translateY(-2px); border-color: var(--border-h); }
+
+    /* Buttons: press + glow */
+    .btn { transition: transform .12s ease, background .15s ease, color .15s ease, opacity .15s ease, box-shadow .2s ease; }
+    .btn:active { transform: scale(.975); }
+    .btn-primary:hover  { box-shadow: 0 8px 24px -8px rgba(255,255,255,0.28); }
+    .btn-success:hover  { box-shadow: 0 8px 24px -8px rgba(48,209,88,0.45); }
+    .nav-item:active { transform: scale(.96); }
+    .chip { transition: background .15s ease, border-color .15s ease, color .15s ease, transform .12s ease; }
+    .chip:active { transform: scale(.95); }
+
+    /* Backdrop fade for the modal */
+    .modal-overlay.active { animation: viewFade .2s ease; }
+
+    /* Accessible focus rings */
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .nav-item:focus-visible {
+      outline: 2px solid rgba(255,255,255,0.55); outline-offset: 2px; border-radius: var(--radius-sm);
+    }
+
+    /* Skeleton loaders */
+    .skel {
+      background: linear-gradient(90deg, var(--bg-2) 0%, var(--bg-3) 50%, var(--bg-2) 100%);
+      background-size: 840px 100%;
+      animation: shimmer 1.3s linear infinite;
+      border-radius: var(--radius-sm);
+    }
+    .skel-card { height: 70px; border-radius: var(--radius); margin-bottom: 10px; }
+
+    /* Live "still working" feedback while the pipeline runs ──────────── */
+    @keyframes barSweep { from { transform: translateX(-60%); } to { transform: translateX(260%); } }
+    @keyframes phaseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245,245,247,0.0); }
+      50%      { box-shadow: 0 0 0 1px rgba(245,245,247,0.10), 0 6px 22px -10px rgba(245,245,247,0.18); }
+    }
+    @keyframes dotPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(48,209,88,0.55); }
+      70%      { box-shadow: 0 0 0 6px rgba(48,209,88,0.0); }
+    }
+    @keyframes errPop { 0% { opacity: 0; transform: scale(.6); } 60% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+    @keyframes dropPop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+
+    /* Active phase breathes so the eye knows where the work is */
+    .phase-item.active { animation: phaseGlow 1.8s ease-in-out infinite; }
+    /* Indeterminate sheen sweeping over the active (not-yet-done) bar */
+    .phase-item.active .bar-track { position: relative; }
+    .phase-item.active .bar-track::after {
+      content: ''; position: absolute; inset: 0;
+      width: 40%;
+      background: linear-gradient(90deg, transparent, rgba(245,245,247,0.55), transparent);
+      animation: barSweep 1.25s linear infinite;
+    }
+    .phase-item.done .bar-track::after { display: none; }
+
+    /* Overall bar gets a quiet moving sheen while in progress */
+    .overall-fill { position: relative; overflow: hidden; }
+    .overall-fill::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(0,0,0,0.18), transparent);
+      transform: translateX(-100%);
+      animation: barSweep 1.6s linear infinite;
+    }
+
+    /* Error icon pops in; "ready" success dot gently pulses */
+    .error-card .icon-wrap { animation: errPop .45s cubic-bezier(.22,1.2,.36,1); }
+    .btn-success::before { animation: dotPulse 1.8s ease-out infinite; }
+
+    /* Drop overlay fades in instead of snapping */
+    #dropOverlay.active { animation: viewFade .18s ease; }
+    #dropOverlay.active .drop-inner { animation: dropPop .22s cubic-bezier(.22,.61,.36,1); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+    }
+
+    /* ── Onboarding ── */
+    @keyframes obPop { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+    .onboard-overlay {
+      display: none; position: fixed; inset: 0; z-index: 300;
+      background: rgba(0,0,0,0.78);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .onboard-overlay.active { display: flex; animation: viewFade .25s ease; }
+    .onboard-card {
+      position: relative; width: 100%; max-width: 440px;
+      background: var(--bg-1); border: 1px solid var(--border-h);
+      border-radius: var(--radius); box-shadow: var(--shadow-2);
+      padding: 30px 26px 24px; animation: obPop .32s cubic-bezier(.22,.61,.36,1);
+    }
+    .onboard-mark { display: inline-flex; }
+    .onboard-mark svg { height: 42px; width: 42px; filter: drop-shadow(0 3px 10px rgba(0,0,0,.5)); margin-bottom: 18px; }
+    .onboard-step h2 { font-size: 23px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .onboard-step p.sub { font-size: 14px; color: var(--text-1); margin-bottom: 20px; }
+    .onboard-fields { display: flex; flex-direction: column; gap: 14px; }
+    .onboard-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 26px; }
+    .onboard-dots { display: flex; gap: 6px; }
+    .onboard-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bg-4); transition: background .25s, width .25s; }
+    .onboard-dot.active { background: var(--text-0); width: 18px; border-radius: 4px; }
+    .onboard-actions { display: flex; gap: 10px; }
+    .onboard-skip { position: absolute; top: 18px; right: 20px; font-size: 13px; color: var(--text-2); }
+    .onboard-skip:hover { color: var(--text-0); }
+    .ob-status { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13.5px; color: var(--text-0); }
+    .ob-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .ob-hint { margin-top: 14px; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+    .ob-hint code { background: var(--bg-3); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+
+    /* ── Insights popup (Time saved) ── */
+    .insight-overlay {
+      display: none; position: fixed; inset: 0; z-index: 250;
+      background: rgba(0,0,0,0.78);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .insight-overlay.active { display: flex; animation: viewFade .25s ease; }
+    .insight-card {
+      position: relative; width: 100%; max-width: 460px;
+      background: var(--bg-1); border: 1px solid var(--border-h);
+      border-radius: var(--radius); box-shadow: var(--shadow-2);
+      padding: 26px 24px; animation: obPop .32s cubic-bezier(.22,.61,.36,1);
+    }
+    .insight-close { position: absolute; top: 14px; right: 18px; font-size: 24px; line-height: 1; color: var(--text-2); }
+    .insight-close:hover { color: var(--text-0); }
+    .ts-big { font-size: 42px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; margin-top: 4px; color: var(--text-0); }
+    .ts-sub { font-size: 13.5px; color: var(--text-1); margin-top: 8px; }
+    .ts-chart { display: flex; align-items: flex-end; gap: 8px; height: 150px; margin: 26px 0 4px; }
+    .ts-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; }
+    .ts-bar-wrap { flex: 1; width: 100%; display: flex; align-items: flex-end; min-height: 0; }
+    .ts-bar {
+      width: 100%; border-radius: 5px 5px 0 0; min-height: 2px;
+      background: linear-gradient(180deg, var(--text-0), var(--text-2));
+      transition: height .55s cubic-bezier(.22,.61,.36,1);
+    }
+    .ts-bar-label { font-size: 11px; color: var(--text-2); }
+    .ts-foot { font-size: 12.5px; color: var(--text-3); margin-top: 14px; line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -1006,41 +1378,79 @@
 
   <header class="topbar">
     <div class="brand">
-      <img class="brand-logo" src="/logo.png" alt="Veyroze">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="snapMark" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset="1" stop-color="#dadbe0"/>
+            </linearGradient>
+          </defs>
+          <rect width="24" height="24" rx="6.5" fill="url(#snapMark)"/>
+          <circle cx="7.5" cy="7.5" r="2" fill="#0b0b0d"/>
+          <rect x="11" y="6.3" width="7" height="2.4" rx="1.2" fill="#0b0b0d"/>
+          <rect x="6" y="11.3" width="12" height="2.4" rx="1.2" fill="#0b0b0d"/>
+          <rect x="6" y="15.6" width="8.5" height="2.4" rx="1.2" fill="#0b0b0d"/>
+        </svg>
+      </span>
+      <span class="brand-name">SnapList</span>
+      <span class="brand-divider"></span>
+      <span class="brand-sub">Photos → listings</span>
     </div>
+    <span class="demo-pill" id="demoPill" style="display:none">⚠ Demo mode — no AI key</span>
   </header>
+
+  <nav class="appnav">
+    <button class="nav-item" data-screen="screen-home"     onclick="showScreen('screen-home')"><span class="nav-ico">⌂</span>Home</button>
+    <button class="nav-item" data-screen="screen-capture"  onclick="showScreen('screen-capture')"><span class="nav-ico">＋</span>New</button>
+    <button class="nav-item" data-screen="screen-library"  onclick="showScreen('screen-library')"><span class="nav-ico">▤</span>Library</button>
+    <span class="nav-spacer"></span>
+    <button class="nav-item" data-screen="screen-settings" onclick="showScreen('screen-settings')"><span class="nav-ico">⚙</span>Settings</button>
+    <div class="nav-foot">SnapList</div>
+  </nav>
 
   <main>
 
     <!-- ── Capture ─────────────────────────────── -->
-    <div class="screen active" id="screen-capture">
+    <div class="screen" id="screen-capture">
       <div class="page">
         <div class="page-head">
           <button class="nav-btn" id="btnBackToResults" style="display:none"
-                  onclick="showScreen('screen-products')">Ergebnisse ansehen →</button>
-          <div class="page-eyebrow">Neue Anzeige</div>
-          <h1 class="page-title">Fotos aufnehmen</h1>
-          <p class="page-sub">Füge alle Fotos dieser Jeans hinzu. Die KI liest SKU, Maße und Herkunft automatisch aus.</p>
+                  onclick="showScreen('screen-products')">View results →</button>
+          <div class="page-eyebrow">New listing</div>
+          <h1 class="page-title">Capture photos</h1>
+          <p class="page-sub">Add all photos of one item per group. The AI reads brand, size, condition and details automatically.</p>
         </div>
 
         <div class="capture-actions">
-          <button class="btn btn-primary btn-block" onclick="openCamera()">Foto aufnehmen</button>
-          <button class="btn btn-secondary btn-block" onclick="openGallery()">Aus Galerie wählen</button>
+          <button class="btn btn-primary btn-block" onclick="openGallery()">Add photos from gallery</button>
+          <button class="btn btn-secondary btn-block" onclick="openCamera()">Take a photo</button>
         </div>
+        <p class="capture-tip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+          <span>Snap all photos of one item first, then add them together from your gallery — faster than one shot at a time.</span>
+        </p>
         <input type="file" id="cameraInput"  accept="image/*" capture="environment">
         <input type="file" id="galleryInput" accept="image/*" multiple>
 
         <div class="groups-area" id="groupsArea">
           <div class="empty-state" id="emptyState">
-            <div class="icon">+</div>
-            <p>Noch keine Fotos.<br>Tippe auf <strong>Foto aufnehmen</strong> oder<br><strong>Aus Galerie wählen</strong>.</p>
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.2"/></svg></div>
+            <p class="cta-hint"><strong>Add your first item</strong><br>Use the buttons above, or drag &amp; drop photos here.</p>
+            <div class="how-strip">
+              <div class="how-step"><span class="how-num">1</span><span>Add photos</span></div>
+              <span class="how-arrow">→</span>
+              <div class="how-step"><span class="how-num">2</span><span>AI fills the details</span></div>
+              <span class="how-arrow">→</span>
+              <div class="how-step"><span class="how-num">3</span><span>Push to Shopify</span></div>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="new-product-bar" id="newProductBar" style="display:none">
-        <button class="btn btn-secondary" id="plugToggle" onclick="togglePlug()" title="Plug = steuerpflichtig, Standard = diff">Standard</button>
-        <button class="btn btn-primary" id="startBtn" onclick="startUpload()">Analyse starten →</button>
+        <button class="btn btn-secondary" id="plugToggle" onclick="togglePlug()" title="Plug = taxable, Standard = margin scheme">Standard</button>
+        <button class="btn btn-primary" id="startBtn" onclick="startUpload()">Analyze →</button>
       </div>
     </div>
 
@@ -1067,7 +1477,7 @@
     <div class="screen" id="screen-products">
       <div class="page">
         <div class="page-head">
-          <button class="nav-btn" onclick="showScreen('screen-capture')">← Zurück</button>
+          <button class="nav-btn" onclick="showScreen('screen-capture')">← Back</button>
           <div class="page-eyebrow">Results</div>
           <h1 class="page-title">AI detections</h1>
           <p class="page-sub" id="productsSubtitle">Review and refine before publishing.</p>
@@ -1078,6 +1488,9 @@
 
         <button class="btn btn-success btn-block" id="btnShopifyAll" onclick="shopifyAll()">
           Push all to Shopify
+        </button>
+        <button class="btn btn-secondary btn-block" id="btnDownloadCsv" style="margin-top:10px;display:none" onclick="downloadCsv()">
+          Download Shopify CSV
         </button>
         <button class="btn btn-secondary btn-block" style="margin-top:10px" onclick="resetAll()">
           Start a new run
@@ -1102,6 +1515,54 @@
         <button class="btn btn-secondary btn-block" style="margin-top:20px" onclick="resetAll()">Start over</button>
       </div>
     </div>
+
+    <!-- ── Home ────────────────────────────────── -->
+    <div class="screen active" id="screen-home">
+      <div class="page">
+        <div class="page-head">
+          <div class="page-eyebrow">Dashboard</div>
+          <h1 class="page-title" id="homeGreeting">Welcome back</h1>
+          <p class="page-sub">Turn photos into ready-to-publish listings.</p>
+        </div>
+        <div class="stat-grid" id="homeStats"></div>
+        <button class="btn btn-primary btn-block" style="margin:18px 0" onclick="showScreen('screen-capture')">+ New listing</button>
+        <div class="section-head">
+          <h2 class="section-title">Recent listings</h2>
+          <button class="link-btn" onclick="showScreen('screen-library')">View all →</button>
+        </div>
+        <div class="lib-list" id="homeRecent"></div>
+      </div>
+    </div>
+
+    <!-- ── Library ─────────────────────────────── -->
+    <div class="screen" id="screen-library">
+      <div class="page">
+        <div class="page-head">
+          <div class="page-eyebrow">Library</div>
+          <h1 class="page-title">Your listings</h1>
+          <p class="page-sub" id="libSubtitle">All items you've processed.</p>
+        </div>
+        <input type="text" class="lib-search" id="libSearch" placeholder="Search by title, brand or category…" oninput="renderLibrary()">
+        <div class="lib-filters">
+          <button class="chip active" data-status="all"    onclick="setLibFilter('all')">All</button>
+          <button class="chip"        data-status="draft"  onclick="setLibFilter('draft')">Drafts</button>
+          <button class="chip"        data-status="pushed" onclick="setLibFilter('pushed')">Pushed</button>
+        </div>
+        <div class="lib-list" id="libList"></div>
+      </div>
+    </div>
+
+    <!-- ── Settings ────────────────────────────── -->
+    <div class="screen" id="screen-settings">
+      <div class="page">
+        <div class="page-head">
+          <div class="page-eyebrow">Settings</div>
+          <h1 class="page-title">Configuration</h1>
+          <p class="page-sub">Configure how SnapList creates your listings.</p>
+        </div>
+        <div id="settingsList"></div>
+      </div>
+    </div>
   </main>
 </div>
 
@@ -1120,7 +1581,7 @@
     <div class="modal-header">
       <span class="modal-header-title" id="modalTitle">Product</span>
       <div style="display:flex; gap:8px; align-items:center;">
-        <button class="modal-next-btn" id="modalNextBtn" onclick="nextProductModal()" title="Nächstes Produkt">→</button>
+        <button class="modal-next-btn" id="modalNextBtn" onclick="nextProductModal()" title="Next item">→</button>
         <button class="modal-close" onclick="closeModal()">×</button>
       </div>
     </div>
@@ -1138,12 +1599,12 @@
           <input type="text" id="m-brand" placeholder="Levi's">
         </div>
         <div class="modal-field">
-          <label>Model</label>
-          <input type="text" id="m-model" placeholder="512">
+          <label>Category</label>
+          <input type="text" id="m-category" placeholder="Jacket">
         </div>
         <div class="modal-field">
-          <label>Fit</label>
-          <input type="text" id="m-fit" placeholder="bootcut">
+          <label>Color</label>
+          <input type="text" id="m-color" placeholder="Black">
         </div>
         <div class="modal-field">
           <label>Size (label)</label>
@@ -1153,56 +1614,34 @@
           <label>Condition</label>
           <div class="num-stepper">
             <button class="step-btn" type="button" onclick="stepCondition(-0.5)">−</button>
-            <input type="text" id="m-condition" placeholder="8.5" inputmode="decimal" autocomplete="off" oninput="syncConditionToDescription()">
+            <input type="text" id="m-condition" placeholder="8.5" inputmode="decimal" autocomplete="off">
             <button class="step-btn" type="button" onclick="stepCondition(0.5)">+</button>
           </div>
         </div>
         <div class="modal-field">
-          <label>Wash details</label>
-          <input type="text" id="m-wash" placeholder="cool denim wash">
+          <label>Material</label>
+          <input type="text" id="m-material" placeholder="Cotton">
         </div>
         <div class="modal-field">
           <label>SKU</label>
-          <input type="text" id="m-sku" placeholder="Nummer vom Tütchen" inputmode="numeric" autocomplete="off">
+          <input type="text" id="m-sku" placeholder="Auto-generated if empty" inputmode="numeric" autocomplete="off">
         </div>
         <div class="modal-field">
-          <label>Herkunftsland</label>
-          <input type="text" id="m-country" placeholder="Mexiko">
+          <label>Country of origin</label>
+          <input type="text" id="m-country" placeholder="Mexico">
         </div>
         <div class="measurements-section">
-          <div class="measurements-fields">
-            <div class="modal-field meas-field" data-meas-idx="0">
-              <label>Length (cm)</label>
-              <div class="num-stepper">
-                <button class="step-btn" type="button" onclick="stepInput('m-len',-0.5)">−</button>
-                <input type="number" id="m-len" placeholder="98" step="0.5" inputmode="decimal" oninput="syncMeasToDescription('m-len')">
-                <button class="step-btn" type="button" onclick="stepInput('m-len',0.5)">+</button>
-              </div>
-            </div>
-            <div class="modal-field meas-field" data-meas-idx="1">
-              <label>Waist (cm)</label>
-              <div class="num-stepper">
-                <button class="step-btn" type="button" onclick="stepInput('m-waist',-0.5)">−</button>
-                <input type="number" id="m-waist" placeholder="42" step="0.5" inputmode="decimal" oninput="syncMeasToDescription('m-waist')">
-                <button class="step-btn" type="button" onclick="stepInput('m-waist',0.5)">+</button>
-              </div>
-            </div>
-            <div class="modal-field meas-field" data-meas-idx="2">
-              <label>Leg opening (cm)</label>
-              <div class="num-stepper">
-                <button class="step-btn" type="button" onclick="stepInput('m-legopening',-0.5)">−</button>
-                <input type="number" id="m-legopening" placeholder="20" step="0.5" inputmode="decimal" oninput="syncMeasToDescription('m-legopening')">
-                <button class="step-btn" type="button" onclick="stepInput('m-legopening',0.5)">+</button>
-              </div>
-            </div>
+          <div class="meas-col">
+            <div class="measurements-fields" id="measFields"></div>
+            <button class="meas-add" type="button" onclick="addMeasField()">+ Add measurement</button>
           </div>
           <div class="measurements-viewer hidden" id="measViewer">
-            <img id="measImg" src="" alt="Zollstock-Foto" onerror="this.style.display='none'">
-            <button class="btn btn-secondary" id="measNavBtn" onclick="nextMeasImage()">&#9654; Weiter</button>
+            <img id="measImg" src="" alt="Measurement photo" onerror="this.style.display='none'">
+            <button class="btn btn-secondary" id="measNavBtn" onclick="nextMeasImage()">&#9654; Next</button>
           </div>
         </div>
         <div class="modal-field">
-          <label>Preis (€)</label>
+          <label>Price (€)</label>
           <input type="number" id="m-price" placeholder="29.90" step="0.5" min="0" inputmode="decimal">
         </div>
         <div class="modal-field full">
@@ -1211,7 +1650,7 @@
         </div>
         <div class="modal-field full">
           <label>Description</label>
-          <textarea id="m-desc" placeholder="Levi's 512&#10;&#10;Size: W30/L34 👖&#10;&#10;Details: cool denim wash 🔎&#10;Condition: top 🧼&#10;Fit: …&#10;&#10;Measurements📏:&#10;Length: —cm"></textarea>
+          <textarea id="m-desc" placeholder="Brand Category&#10;&#10;Size: M&#10;Material: Cotton&#10;Condition: 9/10"></textarea>
         </div>
       </div>
     </div>
@@ -1219,6 +1658,71 @@
       <button class="btn btn-secondary" onclick="closeModal()">Done</button>
       <button class="btn btn-primary" id="modalShopifyBtn" onclick="shopifyFromModal()">Push to Shopify</button>
     </div>
+  </div>
+</div>
+
+<!-- ── Onboarding (geführter erster Lauf) ─────────────────────────────────── -->
+<div class="onboard-overlay" id="onboardOverlay">
+  <div class="onboard-card">
+    <button class="onboard-skip" onclick="finishOnboarding(true)">Skip</button>
+    <span class="onboard-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="obMark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dadbe0"/></linearGradient></defs>
+        <rect width="24" height="24" rx="6.5" fill="url(#obMark)"/>
+        <circle cx="7.5" cy="7.5" r="2" fill="#0b0b0d"/>
+        <rect x="11" y="6.3" width="7" height="2.4" rx="1.2" fill="#0b0b0d"/>
+        <rect x="6" y="11.3" width="12" height="2.4" rx="1.2" fill="#0b0b0d"/>
+        <rect x="6" y="15.6" width="8.5" height="2.4" rx="1.2" fill="#0b0b0d"/>
+      </svg>
+    </span>
+
+    <div class="onboard-step" data-step="0">
+      <h2>Welcome to SnapList</h2>
+      <p class="sub">Let's set up your shop — about 20 seconds. You can change everything later in Settings.</p>
+      <div class="onboard-fields">
+        <div class="set-field"><label for="ob-appName">Shop / app name</label><input type="text" id="ob-appName"></div>
+        <div class="set-field"><label for="ob-vendor">Vendor — the brand shown on every listing</label><input type="text" id="ob-vendor"></div>
+      </div>
+    </div>
+
+    <div class="onboard-step" data-step="1" style="display:none">
+      <h2>Listing defaults</h2>
+      <p class="sub">How new listings are created by default.</p>
+      <div class="onboard-fields">
+        <div class="set-field"><label for="ob-currency">Currency</label><input type="text" id="ob-currency"></div>
+        <div class="set-field"><label for="ob-productType">Default product type</label><input type="text" id="ob-productType"></div>
+        <div class="set-field"><label for="ob-statusDefault">Listing status</label><select id="ob-statusDefault"><option value="draft">draft</option><option value="active">active</option><option value="archived">archived</option></select></div>
+      </div>
+    </div>
+
+    <div class="onboard-step" data-step="2" style="display:none">
+      <h2>You're all set</h2>
+      <p class="sub">Connect Shopify to publish listings with one click.</p>
+      <div class="ob-status" id="obShopifyStatus"></div>
+      <p class="ob-hint">Shopify keys live in your <code>.env</code> file (<code>SHOPIFY_SHOP</code>, <code>SHOPIFY_TOKEN</code>). Without them you can still create listings and export a Shopify CSV.</p>
+    </div>
+
+    <div class="onboard-foot">
+      <div class="onboard-dots">
+        <span class="onboard-dot active"></span><span class="onboard-dot"></span><span class="onboard-dot"></span>
+      </div>
+      <div class="onboard-actions">
+        <button class="btn btn-secondary" id="obBack" onclick="onboardStep(-1)" style="display:none">Back</button>
+        <button class="btn btn-primary" id="obNext" onclick="onboardStep(1)">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Insights: Time saved ──────────────────────────────────────────────── -->
+<div class="insight-overlay" id="timeSavedOverlay" onclick="if(event.target===this)closeTimeSaved()">
+  <div class="insight-card">
+    <button class="insight-close" onclick="closeTimeSaved()" aria-label="Close">×</button>
+    <div class="page-eyebrow">Insights</div>
+    <div class="ts-big" id="tsBig">0 min</div>
+    <div class="ts-sub" id="tsSub"></div>
+    <div class="ts-chart" id="tsChart"></div>
+    <div class="ts-foot" id="tsFoot"></div>
   </div>
 </div>
 
@@ -1232,6 +1736,26 @@ let isPlug      = false;
 let currentMeasImages  = [];
 let currentMeasImgIdx  = 0;
 
+// ── Seller-Config (nicht-sensible Felder vom Server) ──────────────────────────
+const SELLER = { appName: 'App', currency: 'EUR', language: 'en', dbName: 'app_v2' };
+function applyBranding() {
+  if (!SELLER.appName) return;
+  document.title = `${SELLER.appName} · Studio`;
+  // appName gesetzt → Text-Schriftzug statt PNG; das Logo-PNG bleibt Fallback,
+  // falls der Config-Abruf fehlschlägt (dann greift dieser Zweig nicht).
+  const name = document.querySelector('.brand-name');
+  const logo = document.querySelector('.brand-logo');
+  if (name) { name.textContent = SELLER.appName; name.style.display = 'block'; }
+  if (logo) logo.style.display = 'none';
+  const demo = document.getElementById('demoPill');
+  if (demo) demo.style.display = (SELLER.aiActive === false) ? '' : 'none';
+}
+
+const configReady = fetch('/api/config/public')
+  .then(r => r.json())
+  .then(cfg => { Object.assign(SELLER, cfg); applyBranding(); })
+  .catch(() => {});
+
 function togglePlug() {
   isPlug = !isPlug;
   const btn = document.getElementById('plugToggle');
@@ -1242,9 +1766,8 @@ function togglePlug() {
 }
 
 
-const PHASES = ['Trennbilder', 'Duplikate', 'Komprimieren', 'KI-Analyse'];
+const PHASES = ['Duplikate', 'Komprimieren', 'KI-Analyse'];
 const PHASE_LABELS = {
-  'Trennbilder':  'Separator detection',
   'Duplikate':    'Deduplication',
   'Komprimieren': 'Compression',
   'KI-Analyse':   'AI Recognition',
@@ -1256,6 +1779,12 @@ function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   window.scrollTo(0, 0);
+  // Nav-Status: progress/products/error sind Unterzustände des "New"-Flows.
+  const navId = ['screen-progress', 'screen-products', 'screen-error'].includes(id) ? 'screen-capture' : id;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.screen === navId));
+  if (id === 'screen-home')     renderHome();
+  if (id === 'screen-library')  renderLibrary();
+  if (id === 'screen-settings') renderSettings();
   const btn = document.getElementById('btnBackToResults');
   if (btn) btn.style.display = id === 'screen-capture' && allProducts.length > 0 ? '' : 'none';
 }
@@ -1270,11 +1799,11 @@ function openGallery() { document.getElementById('galleryInput').click(); }
 document.getElementById('galleryInput').addEventListener('change', e => {
   const n = e.target.files?.length || 0;
   if (n === 0) {
-    showToast('Keine Fotos übernommen. Bitte erneut auswählen.');
+    showToast('No photos added. Please select again.');
     return;
   }
   addFiles(e.target.files).catch(err => {
-    showToast('Fehler beim Hinzufügen: ' + (err?.message || 'unbekannt'));
+    showToast('Error adding photos: ' + (err?.message || 'unknown'));
   });
   e.target.value = '';
 });
@@ -1285,14 +1814,16 @@ let _restoring = false;
 
 function getDB() {
   if (_idb) return Promise.resolve(_idb);
-  return new Promise((res, rej) => {
-    const req = indexedDB.open('veyroze_v2', 1);
+  return configReady.then(() => new Promise((res, rej) => {
+    const req = indexedDB.open(SELLER.dbName, 2);
     req.onupgradeneeded = e => {
-      e.target.result.createObjectStore('state', { keyPath: 'key' });
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('state')) db.createObjectStore('state', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
     };
     req.onsuccess = e => { _idb = e.target.result; res(_idb); };
     req.onerror   = () => rej(req.error);
-  });
+  }));
 }
 
 async function saveState() {
@@ -1368,6 +1899,344 @@ async function restoreState() {
   finally { _restoring = false; }
 }
 
+// ── Library (persistente Listings über Läufe hinweg) ────────────────────────────
+const MANUAL_MINUTES_PER_ITEM = 5;   // Schätzung manuelles Listing → "Zeit gespart"
+
+function deriveItemFields(p) {
+  const ki = p.ki || {};
+  return {
+    title:     ki.titel_vorschlag || p.label || 'Item',
+    brand:     ki.marke || '',
+    category:  ki.kategorie || ki.produkttyp || '',
+    size:      ki.size_corrected || ki.groesse || '',
+    thumbnail: p.thumbnail || (p.images && p.images[0]) || null,
+    status:    p._shopifyDone ? 'pushed' : 'draft',
+  };
+}
+
+async function saveItemsFromRun(products, rid) {
+  if (!Array.isArray(products) || !products.length) return;
+  try {
+    const db = await getDB();
+    const tx = db.transaction('items', 'readwrite');
+    const store = tx.objectStore('items');
+    for (const p of products) {
+      if (!p._libraryId) p._libraryId = `${rid || runId || 'run'}-${p.index ?? Math.random().toString(36).slice(2)}`;
+      store.put({ id: p._libraryId, runId: rid || runId || null, savedAt: Date.now(), ...deriveItemFields(p), product: p });
+    }
+    await new Promise((r, j) => { tx.oncomplete = r; tx.onerror = j; });
+  } catch (e) { console.error('saveItemsFromRun:', e); }
+}
+
+// Aktualisiert den Library-Eintrag eines Produkts (nach Modal-Edit oder Shopify-Push).
+async function syncLibraryItem(p) {
+  if (!p || !p._libraryId) return;
+  try {
+    const db = await getDB();
+    const tx = db.transaction('items', 'readwrite');
+    const store = tx.objectStore('items');
+    const rec = await new Promise(r => { const q = store.get(p._libraryId); q.onsuccess = () => r(q.result); q.onerror = () => r(null); });
+    const base = rec || { id: p._libraryId, runId: runId || null, savedAt: Date.now() };
+    store.put({ ...base, ...deriveItemFields(p), product: p });
+    await new Promise((r, j) => { tx.oncomplete = r; tx.onerror = j; });
+  } catch (e) { console.error('syncLibraryItem:', e); }
+}
+
+async function getAllItems() {
+  try {
+    const db = await getDB();
+    return await new Promise((res, rej) => {
+      const req = db.transaction('items', 'readonly').objectStore('items').getAll();
+      req.onsuccess = () => res(req.result || []);
+      req.onerror   = () => rej(req.error);
+    });
+  } catch (e) { console.error('getAllItems:', e); return []; }
+}
+
+// ── Home / Library / Settings views ─────────────────────────────────────────
+let _libFilter = 'all';
+let _libCache  = [];
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function statusBadge(status) {
+  return status === 'pushed'
+    ? '<span class="status-badge status-pushed">Pushed</span>'
+    : '<span class="status-badge status-draft">Draft</span>';
+}
+function libThumb(src) {
+  return src
+    ? `<img class="lib-thumb" src="${src}" loading="lazy" onerror="this.style.display='none'">`
+    : '<div class="lib-thumb-ph">·</div>';
+}
+function libCardHtml(it) {
+  const meta = [it.brand, it.category, it.size].filter(Boolean).join(' · ') || '—';
+  return `<div class="lib-card" onclick="openLibraryItem('${it.id}')">
+      ${libThumb(it.thumbnail)}
+      <div class="lib-body">
+        <div class="lib-title">${escapeHtml(it.title || 'Item')}</div>
+        <div class="lib-meta">${escapeHtml(meta)}</div>
+      </div>
+      ${statusBadge(it.status)}
+    </div>`;
+}
+
+async function renderHome() {
+  const recentBox = document.getElementById('homeRecent');
+  if (recentBox) recentBox.innerHTML = '<div class="skel skel-card"></div>'.repeat(3);
+  const items  = await getAllItems();
+  const total  = items.length;
+  const pushed = items.filter(i => i.status === 'pushed').length;
+  const drafts = total - pushed;
+  const minutes = total * MANUAL_MINUTES_PER_ITEM;
+  const timeSaved = minutes >= 60 ? `${(minutes / 60).toFixed(1)} h` : `${minutes} min`;
+
+  const greet = document.getElementById('homeGreeting');
+  if (greet) greet.textContent = total ? 'Welcome back' : `Welcome to ${SELLER.appName || 'SnapList'}`;
+
+  document.getElementById('homeStats').innerHTML = [
+    ['Listings', total, true, "goLibrary('all')"],
+    ['Time saved', timeSaved, false, "openTimeSaved()"],
+    ['Drafts', drafts, true, "goLibrary('draft')"],
+    ['On Shopify', pushed, true, "goLibrary('pushed')"],
+  ].map(([label, num, isNum, action]) =>
+    `<div class="stat-card" onclick="${action}"><div class="stat-num"${isNum ? ` data-count="${num}"` : ''}>${isNum ? '0' : num}</div><div class="stat-label">${label}</div></div>`
+  ).join('');
+  document.querySelectorAll('#homeStats .stat-num[data-count]').forEach(el => animateCount(el, +el.dataset.count));
+
+  const recent = [...items].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)).slice(0, 5);
+  document.getElementById('homeRecent').innerHTML = recent.length
+    ? recent.map(libCardHtml).join('')
+    : '<div class="lib-empty">No listings yet. Tap “+ New listing” to start.</div>';
+}
+
+function animateCount(el, target) {
+  if (!target || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    el.textContent = target || 0; return;
+  }
+  const dur = 650, start = performance.now();
+  (function tick(now) {
+    const t = Math.min(1, (now - start) / dur);
+    el.textContent = Math.round((1 - Math.pow(1 - t, 3)) * target);
+    if (t < 1) requestAnimationFrame(tick);
+  })(start);
+}
+
+function setLibFilter(status) {
+  _libFilter = status;
+  document.querySelectorAll('#screen-library .chip').forEach(c => c.classList.toggle('active', c.dataset.status === status));
+  renderLibraryList();
+}
+
+// Von einer Home-Kachel in die Bibliothek mit passendem Filter springen.
+function goLibrary(filter) {
+  _libFilter = filter || 'all';
+  showScreen('screen-library');
+}
+
+function closeTimeSaved() {
+  document.getElementById('timeSavedOverlay').classList.remove('active');
+}
+
+// Insights-Popup: gesparte Zeit gesamt + 7-Tage-Balkendiagramm.
+async function openTimeSaved() {
+  const items    = await getAllItems();
+  const total    = items.length;
+  const totalMin = total * MANUAL_MINUTES_PER_ITEM;
+  const fmt = m => m >= 60 ? `${(m / 60).toFixed(1)} h` : `${m} min`;
+
+  document.getElementById('tsBig').textContent = fmt(totalMin);
+  document.getElementById('tsSub').textContent = total
+    ? `saved across ${total} listing${total !== 1 ? 's' : ''} · ~${MANUAL_MINUTES_PER_ITEM} min each vs. manual entry`
+    : 'No listings yet — your saved time will show up here.';
+
+  // Letzte 7 Tage gruppieren
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const loc = SELLER.language || 'en';
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const start = today.getTime() - i * 86400000;
+    const end   = start + 86400000;
+    const count = items.filter(it => (it.savedAt || 0) >= start && (it.savedAt || 0) < end).length;
+    days.push({ label: new Date(start).toLocaleDateString(loc, { weekday: 'short' }), min: count * MANUAL_MINUTES_PER_ITEM });
+  }
+  const maxMin = Math.max(1, ...days.map(d => d.min));
+  document.getElementById('tsChart').innerHTML = days.map(d => {
+    const h = d.min ? Math.max(6, Math.round((d.min / maxMin) * 100)) : 0;
+    return `<div class="ts-bar-col"><div class="ts-bar-wrap"><div class="ts-bar" data-h="${h}" style="height:0" title="${d.min} min"></div></div><div class="ts-bar-label">${d.label}</div></div>`;
+  }).join('');
+  // Balken nach dem Einfügen animiert hochwachsen lassen
+  requestAnimationFrame(() => document.querySelectorAll('#tsChart .ts-bar').forEach(b => { b.style.height = b.dataset.h + '%'; }));
+
+  document.getElementById('tsFoot').textContent = totalMin >= 60
+    ? `That's about ${(totalMin / 60).toFixed(1)} hours back. Estimate: ~${MANUAL_MINUTES_PER_ITEM} min saved per listing vs. typing it manually.`
+    : `Estimate: ~${MANUAL_MINUTES_PER_ITEM} min saved per listing vs. typing it manually.`;
+
+  document.getElementById('timeSavedOverlay').classList.add('active');
+}
+
+async function renderLibrary() {
+  const list = document.getElementById('libList');
+  if (list) list.innerHTML = '<div class="skel skel-card"></div>'.repeat(4);
+  _libCache = await getAllItems();
+  document.querySelectorAll('#screen-library .chip').forEach(c => c.classList.toggle('active', c.dataset.status === _libFilter));
+  document.getElementById('libSubtitle').textContent =
+    `${_libCache.length} item${_libCache.length !== 1 ? 's' : ''} processed.`;
+  renderLibraryList();
+}
+
+function renderLibraryList() {
+  const q = (document.getElementById('libSearch').value || '').trim().toLowerCase();
+  let items = [..._libCache].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  if (_libFilter !== 'all') items = items.filter(i => (i.status || 'draft') === _libFilter);
+  if (q) items = items.filter(i => [i.title, i.brand, i.category, i.size].filter(Boolean).join(' ').toLowerCase().includes(q));
+  document.getElementById('libList').innerHTML = items.length
+    ? items.map(libCardHtml).join('')
+    : '<div class="lib-empty">No matching listings.</div>';
+}
+
+async function openLibraryItem(id) {
+  const items = _libCache.length ? _libCache : await getAllItems();
+  const it = items.find(x => x.id === id);
+  if (!it || !it.product) return;
+  allProducts = [it.product];
+  _stats = {};
+  _csvUrl = null;
+  currentFilter = 'analyzed';
+  showScreen('screen-products');
+  renderSummary();
+  renderFilteredList();
+  updateResultActions();
+  openProductModal(0);
+}
+
+function setTextField(id, label, val, type = 'text') {
+  return `<div class="set-field"><label for="set-${id}">${label}</label>`
+    + `<input type="${type}" id="set-${id}" value="${escapeHtml(val ?? '')}"></div>`;
+}
+function setSelectField(id, label, val, opts) {
+  const o = opts.map(x => `<option value="${x}"${x === val ? ' selected' : ''}>${x}</option>`).join('');
+  return `<div class="set-field"><label for="set-${id}">${label}</label><select id="set-${id}">${o}</select></div>`;
+}
+
+async function renderSettings() {
+  const box = document.getElementById('settingsList');
+  let cfg = {};
+  try { cfg = await fetch('/api/config/public').then(r => r.json()); } catch {}
+  box.innerHTML = `
+    <div class="set-form">
+      ${setTextField('appName', 'App name', cfg.appName)}
+      ${setTextField('vendor', 'Vendor', cfg.vendor)}
+      ${setTextField('productType', 'Default product type', cfg.productType)}
+      ${setTextField('currency', 'Currency', cfg.currency)}
+      ${setSelectField('statusDefault', 'Listing status', cfg.statusDefault, ['draft', 'active', 'archived'])}
+      ${setTextField('locationName', 'Warehouse location', cfg.locationName)}
+      ${setTextField('tagDiff', 'Tax tag — margin scheme', cfg.tagDiff)}
+      ${setTextField('tagPlug', 'Tax tag — taxable (plug)', cfg.tagPlug)}
+      ${setTextField('countryFallback', 'Country of origin (fallback)', cfg.countryFallback)}
+      ${setTextField('skuStart', 'Auto-SKU start number', cfg.skuStart, 'number')}
+      <div class="set-field set-check">
+        <input type="checkbox" id="set-skuAutoGenerate" ${cfg.skuAutoGenerate ? 'checked' : ''}>
+        <label for="set-skuAutoGenerate">Auto-generate SKUs when none is detected</label>
+      </div>
+    </div>
+    <div class="settings-list" style="margin-top:14px">
+      <div class="settings-row"><span class="settings-key">Shopify</span><span class="settings-val">${cfg.shopifyConnected ? 'Connected ✓' : 'Not connected'}</span></div>
+    </div>
+    <button class="btn btn-primary btn-block" style="margin-top:18px" onclick="saveSettings()">Save changes</button>
+    <button class="btn btn-secondary btn-block" style="margin-top:10px" onclick="showOnboarding()">Run setup wizard again</button>`;
+}
+
+async function saveSettings() {
+  const val = id => document.getElementById('set-' + id);
+  const payload = {
+    appName:                 val('appName').value,
+    vendor:                  val('vendor').value,
+    productType:             val('productType').value,
+    currency:                val('currency').value,
+    statusDefault:           val('statusDefault').value,
+    locationName:            val('locationName').value,
+    tagDiff:                 val('tagDiff').value,
+    tagPlug:                 val('tagPlug').value,
+    countryOfOriginFallback: val('countryFallback').value,
+    skuStart:                parseInt(val('skuStart').value, 10),
+    skuAutoGenerate:         val('skuAutoGenerate').checked,
+  };
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('save failed');
+    Object.assign(SELLER, await res.json());
+    applyBranding();
+    showToast('Settings saved ✓');
+    renderSettings();
+  } catch (e) {
+    showToast('Could not save settings');
+  }
+}
+
+// ── Onboarding (geführter erster Lauf) ───────────────────────────────────────
+let _obStep = 0;
+function obKey() { return (SELLER.dbName || 'snaplist') + '_onboarded'; }
+
+function renderOnboardStep() {
+  const steps = document.querySelectorAll('#onboardOverlay .onboard-step');
+  steps.forEach(s => s.style.display = (+s.dataset.step === _obStep) ? '' : 'none');
+  document.querySelectorAll('#onboardOverlay .onboard-dot').forEach((d, i) => d.classList.toggle('active', i === _obStep));
+  document.getElementById('obBack').style.display = _obStep === 0 ? 'none' : '';
+  document.getElementById('obNext').textContent = (_obStep === steps.length - 1) ? 'Finish' : 'Next';
+}
+function onboardStep(dir) {
+  const steps = document.querySelectorAll('#onboardOverlay .onboard-step');
+  const next = _obStep + dir;
+  if (next < 0) return;
+  if (next >= steps.length) { finishOnboarding(false); return; }
+  _obStep = next; renderOnboardStep();
+}
+function showOnboarding() {
+  const c = SELLER || {};
+  document.getElementById('ob-appName').value       = c.appName || 'SnapList';
+  document.getElementById('ob-vendor').value        = c.vendor || '';
+  document.getElementById('ob-currency').value      = c.currency || 'EUR';
+  document.getElementById('ob-productType').value   = c.productType || 'Apparel';
+  document.getElementById('ob-statusDefault').value = c.statusDefault || 'draft';
+  const on = c.shopifyConnected;
+  document.getElementById('obShopifyStatus').innerHTML =
+    `<span class="ob-dot" style="background:${on ? 'var(--green)' : 'var(--text-3)'};box-shadow:${on ? '0 0 8px var(--green)' : 'none'}"></span>`
+    + `<span>${on ? 'Shopify connected — one-click publishing is ready.' : 'Shopify not connected yet.'}</span>`;
+  _obStep = 0; renderOnboardStep();
+  document.getElementById('onboardOverlay').classList.add('active');
+}
+async function finishOnboarding(skip) {
+  if (!skip) {
+    const v = id => document.getElementById(id);
+    try {
+      const cfg = await fetch('/api/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appName:       v('ob-appName').value,
+          vendor:        v('ob-vendor').value,
+          currency:      v('ob-currency').value,
+          productType:   v('ob-productType').value,
+          statusDefault: v('ob-statusDefault').value,
+        }),
+      }).then(r => r.json());
+      Object.assign(SELLER, cfg);
+      applyBranding();
+    } catch {}
+  }
+  try { localStorage.setItem(obKey(), '1'); } catch {}
+  document.getElementById('onboardOverlay').classList.remove('active');
+  showScreen('screen-home');
+}
+function maybeShowOnboarding() {
+  let done = false;
+  try { done = localStorage.getItem(obKey()) === '1'; } catch {}
+  if (!done) showOnboarding();
+}
+
 async function processImage(file) {
   const bmp = await createImageBitmap(file);
 
@@ -1419,7 +2288,13 @@ async function addFiles(files) {
   }, 50);
 }
 
-restoreState();
+restoreState().then(() => {
+  // Lief ein Lauf weiter? Dann dort bleiben, sonst auf Home starten (rendert Dashboard + Nav-Status).
+  const onRun = document.getElementById('screen-products').classList.contains('active');
+  showScreen(onRun ? 'screen-products' : 'screen-home');
+  // Beim allerersten Besuch (kein laufender Lauf) das Onboarding zeigen.
+  if (!onRun) configReady.then(maybeShowOnboarding);
+}).catch(() => showScreen('screen-home'));
 
 // ── Drag & Drop file import ───────────────────────────────────────────────────
 (function setupDropZone() {
@@ -1724,7 +2599,7 @@ function startSSE() {
   es.addEventListener('start', e => {
     const d = JSON.parse(e.data);
     document.getElementById('progressSubtitle').textContent =
-      `${d.images} Foto${d.images !== 1 ? 's' : ''} · Trennbilder werden erkannt…`;
+      `${d.images} photo${d.images !== 1 ? 's' : ''} · processing…`;
     initPhases();
   });
 
@@ -1759,7 +2634,7 @@ function startSSE() {
     renderKiCard(p, allProducts.length - 1, list);
     const photoSum = allProducts.reduce((s, x) => s + (x.images?.length || 0), 0);
     document.getElementById('productsSubtitle').textContent =
-      `${allProducts.length} Produkt${allProducts.length !== 1 ? 'e' : ''} erkannt aus ${photoSum} Foto${photoSum !== 1 ? 's' : ''} · verarbeitet…`;
+      `${allProducts.length} item${allProducts.length !== 1 ? 's' : ''} detected from ${photoSum} photo${photoSum !== 1 ? 's' : ''} · processing…`;
   });
 
   es.addEventListener('done', e => {
@@ -1767,9 +2642,12 @@ function startSSE() {
     setOverall(100);
     es.close();
     _stats  = d.stats  || {};
+    _csvUrl = d.csvUrl || null;
     renderSummary();
     showScreen('screen-products');
+    updateResultActions();
     saveProductsState();
+    saveItemsFromRun(allProducts, runId);
   });
 
   es.addEventListener('error', e => {
@@ -1830,6 +2708,27 @@ function setOverall(pct) {
 // ── Products screen ──────────────────────────────────────────────────────────
 let currentFilter = 'analyzed';
 let _stats = {};
+let _csvUrl = null;
+
+function downloadCsv() {
+  if (_csvUrl) window.location.href = _csvUrl;
+}
+
+// Ergebnis-Aktionen an den Kontext anpassen: CSV-Download nur wenn vorhanden,
+// Shopify-Push nur wenn verbunden (sonst klarer Hinweis statt 500er).
+function updateResultActions() {
+  const csvBtn = document.getElementById('btnDownloadCsv');
+  if (csvBtn) csvBtn.style.display = _csvUrl ? '' : 'none';
+  const shopBtn = document.getElementById('btnShopifyAll');
+  if (shopBtn) {
+    if (SELLER.shopifyConnected === false) {
+      shopBtn.style.display = 'none';
+    } else {
+      shopBtn.style.display = '';
+    }
+  }
+}
+
 function showProducts({ products, stats }) {
   allProducts = products || [];
   _stats = stats || {};
@@ -1837,6 +2736,7 @@ function showProducts({ products, stats }) {
   showScreen('screen-products');
   renderSummary();
   renderFilteredList();
+  updateResultActions();
   saveProductsState();
 }
 
@@ -1852,7 +2752,7 @@ function renderSummary() {
     </div>
     <div class="summary-card saved${currentFilter === 'shopify' ? ' active' : ''}" onclick="setFilter('shopify')">
       <div class="summary-num">${savedCount}</div>
-      <div class="summary-label">Auf Shopify</div>
+      <div class="summary-label">On Shopify</div>
     </div>`;
 }
 
@@ -1873,9 +2773,9 @@ function renderFilteredList() {
   const subtitle = document.getElementById('productsSubtitle');
   if (currentFilter === 'analyzed') {
     const photoSum = visible.reduce((s, { p }) => s + (p.images?.length || 0), 0);
-    subtitle.textContent = `${visible.length} Produkt${visible.length !== 1 ? 'e' : ''} erkannt aus ${photoSum} Foto${photoSum !== 1 ? 's' : ''}`;
+    subtitle.textContent = `${visible.length} item${visible.length !== 1 ? 's' : ''} detected from ${photoSum} photo${photoSum !== 1 ? 's' : ''}`;
   } else {
-    subtitle.textContent = `${visible.length} Produkt${visible.length !== 1 ? 'e' : ''} · Auf Shopify`;
+    subtitle.textContent = `${visible.length} item${visible.length !== 1 ? 's' : ''} · On Shopify`;
   }
 
   if (visible.length === 0) {
@@ -1906,12 +2806,11 @@ function renderKiCard(p, idx, container) {
   const tags   = Array.isArray(ki.tags) ? ki.tags.join(', ') : (ki.tags || '');
   const weight = ki.shipping_weight_kg ? `${ki.shipping_weight_kg} kg` : '';
   const skuVal = p.sku || ki.sku || null;
-  const m      = ki.measurements || {};
-  const measStr = [
-    m.length_cm    ? `L: ${m.length_cm}cm` : null,
-    m.waist_cm     ? `W: ${m.waist_cm}cm`  : null,
-    m.leg_opening_cm ? `O: ${m.leg_opening_cm}cm` : null,
-  ].filter(Boolean).join(' · ');
+  const measArr = Array.isArray(ki.measurements) ? ki.measurements : [];
+  const measStr = measArr
+    .filter(m => m && m.value != null)
+    .map(m => `${m.label}: ${m.value}${m.unit || 'cm'}`)
+    .join(' · ');
   const badgeCls  = p.isReview ? 'ki-badge-review' : 'ki-badge-ok';
   const badgeText = p.isReview ? 'Review' : 'OK';
   const taxBadge  = ki.taxable
@@ -1923,13 +2822,13 @@ function renderKiCard(p, idx, container) {
     : '';
 
   card.innerHTML = `
-    <button class="ki-card-delete" title="Produkt entfernen" aria-label="Produkt entfernen">×</button>
+    <button class="ki-card-delete" title="Remove item" aria-label="Remove item">×</button>
     <div class="ki-card-top">
       ${thumbHtml}
       <div class="ki-meta">
         <div class="ki-badge-row">
           ${skuBadge}
-          <span class="ki-badge ki-badge-type">Jeans</span>
+          <span class="ki-badge ki-badge-type">${ki.produkttyp || 'Item'}</span>
           <span class="ki-badge ${badgeCls}">${badgeText}</span>
           ${taxBadge}
         </div>
@@ -1953,7 +2852,7 @@ function renderKiCard(p, idx, container) {
 function removeProductFromOutput(idx) {
   const p = allProducts[idx];
   if (!p) return;
-  const label = p.ki?.titel_vorschlag || p.label || `Produkt ${idx + 1}`;
+  const label = p.ki?.titel_vorschlag || p.label || `Item ${idx + 1}`;
   if (!confirm(`"${label}" wirklich aus dem Output entfernen?`)) return;
   allProducts.splice(idx, 1);
   renderSummary();
@@ -1963,13 +2862,6 @@ function removeProductFromOutput(idx) {
 
 let currentModalIdx = null;
 
-
-function stepInput(id, delta) {
-  const el = document.getElementById(id);
-  const val = parseFloat(el.value) || 0;
-  el.value = Math.max(0, Math.round((val + delta) * 2) / 2);
-  syncMeasToDescription(id);
-}
 
 function formatCondition(val) {
   if (typeof val === 'string' && val.toLowerCase().trim() === 'new with tags') return 'new with tags';
@@ -1981,7 +2873,7 @@ function formatCondition(val) {
 function conditionToNum(val) {
   if (typeof val === 'string' && val.toLowerCase().trim() === 'new with tags') return 'new with tags';
   if (typeof val === 'number') return Math.round(Math.min(10, Math.max(0.5, val)) * 2) / 2;
-  const map = { 'top': 10, 'very good': 9, 'good': 8, 'acceptable': 6.5 };
+  const map = { 'top': 10, 'excellent': 9.5, 'very good': 9, 'good': 8, 'acceptable': 6.5, 'fair': 6 };
   return map[String(val).toLowerCase().trim()] ?? null;
 }
 
@@ -1989,44 +2881,54 @@ function stepCondition(delta) {
   const el  = document.getElementById('m-condition');
   const cur = String(el.value || '').trim().toLowerCase();
   if (cur === 'new with tags') {
-    if (delta < 0) { el.value = '10'; syncConditionToDescription(); }
+    if (delta < 0) el.value = '10';
     return;
   }
   const val = parseFloat(el.value) || 8;
   if (val >= 10 && delta > 0) {
     el.value = 'new with tags';
-    syncConditionToDescription();
     return;
   }
   el.value = Math.min(10, Math.max(0.5, Math.round((val + delta) * 2) / 2));
-  syncConditionToDescription();
 }
 
-function syncConditionToDescription() {
-  const desc = document.getElementById('m-desc');
-  if (!desc) return;
-  const raw = String(document.getElementById('m-condition').value || '').trim();
-  const display = raw ? formatCondition(raw) : '—';
-  desc.value = desc.value.replace(/^(Condition:\s*).*$/m, `$1${display} 🧼`);
+// Dynamische Maßzeilen: Label + Wert pro Messung, beliebig viele (Bundweite,
+// Brust, Innensohle … je nach Kleidungsstück). Keine festen Jeans-Felder mehr.
+function measRowHtml(label, value) {
+  const lab = String(label || '').replace(/"/g, '&quot;');
+  const val = value == null ? '' : value;
+  return `<div class="modal-field meas-field meas-row">
+      <input type="text" class="meas-label" value="${lab}" placeholder="Measurement">
+      <div class="num-stepper">
+        <button class="step-btn" type="button" onclick="stepMeas(this,-0.5)">−</button>
+        <input type="number" class="meas-value" value="${val}" step="0.5" inputmode="decimal" placeholder="0">
+        <button class="step-btn" type="button" onclick="stepMeas(this,0.5)">+</button>
+      </div>
+      <button class="meas-del" type="button" title="Remove" onclick="this.closest('.meas-row').remove()">×</button>
+    </div>`;
 }
-
-const MEAS_DESC_LABELS = {
-  'm-len':        'Length',
-  'm-waist':      'Waist',
-  'm-legopening': 'Leg opening',
-};
-
-function syncMeasToDescription(inputId) {
-  const label = MEAS_DESC_LABELS[inputId];
-  if (!label) return;
-  const desc = document.getElementById('m-desc');
-  if (!desc) return;
-  const raw = document.getElementById(inputId).value;
-  const display = raw ? `${parseFloat(raw)} cm` : '— cm';
-  const re = new RegExp(`^(${label}:\\s*).*$`, 'm');
-  if (re.test(desc.value)) {
-    desc.value = desc.value.replace(re, `$1${display}`);
-  }
+function renderMeasFields(measurements) {
+  const box = document.getElementById('measFields');
+  const list = Array.isArray(measurements) ? measurements : [];
+  box.innerHTML = list.map(m => measRowHtml(m.label, m.value)).join('');
+}
+function addMeasField() {
+  document.getElementById('measFields').insertAdjacentHTML('beforeend', measRowHtml('', ''));
+}
+function readMeasFields() {
+  return [...document.querySelectorAll('#measFields .meas-row')].map(row => {
+    const raw = row.querySelector('.meas-value').value;
+    return {
+      label: row.querySelector('.meas-label').value.trim(),
+      value: raw === '' ? null : parseFloat(raw),
+      unit:  'cm',
+    };
+  }).filter(m => m.label && m.value != null);
+}
+function stepMeas(btn, delta) {
+  const el = btn.parentElement.querySelector('.meas-value');
+  const val = parseFloat(el.value) || 0;
+  el.value = Math.max(0, Math.round((val + delta) * 2) / 2);
 }
 
 function updateMeasViewer() {
@@ -2039,7 +2941,7 @@ function updateMeasViewer() {
   if (src) img.src = src;
 
   const nextIdx   = (currentMeasImgIdx + 1) % currentMeasImages.length;
-  btn.textContent = '▶ Weiter';
+  btn.textContent = '▶ Next';
 
   fields.forEach(f => f.classList.remove('meas-field-active'));
 }
@@ -2059,27 +2961,35 @@ function openProductModal(idx) {
   document.getElementById('modalTitle').textContent = `Product ${p.index || idx + 1}${skuLabel}`;
   document.getElementById('m-title').value      = ki.titel_vorschlag || '';
   document.getElementById('m-brand').value      = ki.marke || '';
-  document.getElementById('m-model').value      = ki.modell || '';
-  document.getElementById('m-fit').value        = ki.fit || '';
+  document.getElementById('m-category').value   = ki.kategorie || ki.produkttyp || '';
+  document.getElementById('m-color').value      = ki.farbe || '';
   document.getElementById('m-size').value       = ki.size_corrected || ki.groesse || '';
   document.getElementById('m-condition').value  = (ki.condition === 'new with tags' || ki.zustand === 'new with tags') ? 'new with tags' : (ki.condition ?? ki.zustand ?? 9);
-  document.getElementById('m-wash').value       = 'cool denim wash';
+  document.getElementById('m-material').value   = ki.material || '';
   document.getElementById('m-sku').value        = ki.sku || '';
   document.getElementById('m-country').value    = ki.country_of_origin || '';
-  document.getElementById('m-len').value        = ki.measurements?.length_cm || '';
-  document.getElementById('m-waist').value      = ki.measurements?.waist_cm || '';
-  document.getElementById('m-legopening').value = ki.measurements?.leg_opening_cm || '';
-  document.getElementById('m-price').value      = ki.preis_eur ?? '';
+  renderMeasFields(ki.measurements);
+  document.getElementById('m-price').value      = ki.preis_eur ?? ki.suggested_price ?? '';
   const rawTags = Array.isArray(ki.tags) ? ki.tags : (ki.tags || '').split(',').map(t => t.trim()).filter(Boolean);
-  const cleanTags = rawTags.map(t => t.replace(/^(W\d+)\/L\d+$/i, '$1'));
-  document.getElementById('m-tags').value       = cleanTags.join(', ');
-  const rawDesc = ki.beschreibung || '';
-  document.getElementById('m-desc').value = rawDesc.replace(/^(Details:\s*).*$/m, '$1cool denim wash 🔎');
-  syncConditionToDescription();
+  document.getElementById('m-tags').value       = rawTags.join(', ');
+  document.getElementById('m-desc').value       = ki.beschreibung || '';
 
   // Confidence warning
   const warn = document.getElementById('modalWarn');
   warn.style.display = ki.konfidenz === 'niedrig' ? '' : 'none';
+
+  // Per-field AI uncertainty: highlight exactly the fields the model flagged,
+  // so review is targeted instead of "re-check everything".
+  const FIELD_TO_INPUT = {
+    brand: 'm-brand', category: 'm-category', title: 'm-title', size: 'm-size',
+    color: 'm-color', material: 'm-material', condition: 'm-condition',
+    country_of_origin: 'm-country', sku: 'm-sku',
+  };
+  document.querySelectorAll('.modal-field.uncertain').forEach(f => f.classList.remove('uncertain'));
+  (Array.isArray(ki.uncertain_fields) ? ki.uncertain_fields : []).forEach(name => {
+    const input = document.getElementById(FIELD_TO_INPUT[name]);
+    if (input) input.closest('.modal-field')?.classList.add('uncertain');
+  });
 
   if (!p._allImages) p._allImages = p.allImages?.length ? [...p.allImages] : [...(p.images || [])];
   if (!Array.isArray(p.shopifyOrder)) {
@@ -2268,10 +3178,14 @@ function closeModal() {
 
   ki.titel_vorschlag  = document.getElementById('m-title').value;
   ki.marke            = document.getElementById('m-brand').value;
-  ki.modell           = document.getElementById('m-model').value;
-  ki.fit              = document.getElementById('m-fit').value;
+  ki.kategorie        = document.getElementById('m-category').value;
+  ki.produkttyp       = ki.kategorie;
+  ki.category         = ki.kategorie;
+  ki.farbe            = document.getElementById('m-color').value;
+  ki.color            = ki.farbe;
   ki.size_corrected   = document.getElementById('m-size').value;
   ki.groesse          = ki.size_corrected;
+  ki.size             = ki.size_corrected;
   const condRaw       = String(document.getElementById('m-condition').value || '').trim();
   const isNewTags     = condRaw.toLowerCase() === 'new with tags';
   ki.condition        = isNewTags ? 'new with tags' : (parseFloat(condRaw) || null);
@@ -2284,18 +3198,16 @@ function closeModal() {
     const t = document.getElementById('m-tags');
     t.value = t.value.split(',').map(x => x.trim()).filter(x => x.toLowerCase() !== 'new with tags').join(', ');
   }
-  ki.wash_details     = document.getElementById('m-wash').value;
+  ki.material         = document.getElementById('m-material').value;
   ki.sku              = document.getElementById('m-sku').value;
   ki.country_of_origin = document.getElementById('m-country').value;
   ki.beschreibung     = document.getElementById('m-desc').value;
   ki.tags             = document.getElementById('m-tags').value.split(',').map(t => t.trim()).filter(Boolean);
   ki.preis_eur        = parseFloat(document.getElementById('m-price').value) || null;
-  ki.measurements     = {
-    length_cm:      parseFloat(document.getElementById('m-len').value)        || null,
-    waist_cm:       parseFloat(document.getElementById('m-waist').value)      || null,
-    leg_opening_cm: parseFloat(document.getElementById('m-legopening').value) || null,
-  };
+  ki.suggested_price  = ki.preis_eur;
+  ki.measurements     = readMeasFields();
   saveProductsState();
+  syncLibraryItem(allProducts[idx]);
 
   // Re-render the card in place
   const list    = document.getElementById('productList');
@@ -2367,11 +3279,12 @@ async function shopifySingle(idx) {
     });
 
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Shopify-Fehler');
+    if (!res.ok) throw new Error(data.error || 'Shopify error');
 
     p._shopifyDone  = true;
     p._shopifyUrl   = data.url;
     p._shopifyTitle = data.title;
+    syncLibraryItem(p);
     renderSummary();
 
     const list    = document.getElementById('productList');
@@ -2386,13 +3299,13 @@ async function shopifySingle(idx) {
       }
     }
     if (data.warnings && data.warnings.length) {
-      console.warn('Shopify-Warnungen:', data.warnings);
-      showToast(`"${data.title}" → Draft ✓ (${data.warnings.length} Warnung(en) – siehe Konsole)`);
+      console.warn('Shopify warnings:', data.warnings);
+      showToast(`"${data.title}" → Draft ✓ (${data.warnings.length} warning(s) – see console)`);
     } else {
-      showToast(`"${data.title}" → Shopify Draft erstellt ✓`);
+      showToast(`"${data.title}" → Shopify draft created ✓`);
     }
   } catch (err) {
-    showToast(`Fehler: ${err.message}`);
+    showToast(`Error: ${err.message}`);
     if (btn) { btn.disabled = false; btn.textContent = 'Push to Shopify'; }
   }
 }
@@ -2446,7 +3359,17 @@ function resetAll() {
   }).catch(() => {});
   allProducts = [];
   document.getElementById('groupsArea').innerHTML =
-    '<div class="empty-state" id="emptyState"><div class="icon">+</div><p>No photos yet.<br>Tap <strong>Take photo</strong> or <strong>Choose from gallery</strong> to start,<br>or <strong>drag &amp; drop</strong> photos here.</p></div>';
+    `<div class="empty-state" id="emptyState">
+      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.2"/></svg></div>
+      <p class="cta-hint"><strong>Add your first item</strong><br>Use the buttons above, or drag &amp; drop photos here.</p>
+      <div class="how-strip">
+        <div class="how-step"><span class="how-num">1</span><span>Add photos</span></div>
+        <span class="how-arrow">→</span>
+        <div class="how-step"><span class="how-num">2</span><span>AI fills the details</span></div>
+        <span class="how-arrow">→</span>
+        <div class="how-step"><span class="how-num">3</span><span>Push to Shopify</span></div>
+      </div>
+    </div>`;
   document.getElementById('newProductBar').style.display = 'none';
   const _addRow = document.getElementById('addProductRow');
   if (_addRow) _addRow.style.display = 'none';
@@ -2469,7 +3392,7 @@ function showToast(msg) {
     document.body.appendChild(wrap);
   }
   const t = document.createElement('div');
-  t.style.cssText = 'background:rgba(48,209,88,0.12);border:1px solid rgba(48,209,88,0.25);color:var(--green);padding:12px 16px;border-radius:10px;font-size:13.5px;font-weight:500;margin-top:8px;text-align:center;';
+  t.style.cssText = 'background:rgba(48,209,88,0.12);border:1px solid rgba(48,209,88,0.25);color:var(--green);padding:12px 16px;border-radius:10px;font-size:13.5px;font-weight:500;margin-top:8px;text-align:center;animation:toastIn .3s cubic-bezier(.22,.61,.36,1);';
   t.textContent = msg;
   wrap.appendChild(t);
   setTimeout(() => t.remove(), 3000);

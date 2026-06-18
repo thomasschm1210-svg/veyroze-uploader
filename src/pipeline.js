@@ -5,11 +5,12 @@ import { Progress }             from './progress.js';
 import { securityCheck }        from './security/index.js';
 import { checkDuplicate, fileHashAsync, flushRegistry } from './deduplicator.js';
 import { compressGroup }        from './compressor.js';
-import { mockKiAnalyze, prepareKiImages } from './ki.js';
+import { mockKiAnalyze, prepareKiImages, resetKiMetrics, getKiMetrics } from './ki.js';
 import { exportToCSV }          from './csvExport.js';
 import { FileRouter }           from './fileRouter.js';
 import { RunLogger }            from './runLogger.js';
-import { groupImagesBySeparator } from './groupImages.js';
+import { sellerConfig }          from '../config/seller.config.js';
+import { reserveSkus }           from './skuCounter.js';
 
 const KI_CONCURRENCY = 10;
 
@@ -32,69 +33,42 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   const router = new FileRouter(baseDir);
   const logger = new RunLogger(router.logPath(ts));
 
-  const flat = Array.isArray(allImages[0]) ? allImages.flat() : allImages;
+  resetKiMetrics();
+  const t0 = Date.now();
+
+  // Die Eingabe ist bereits nach Produkten gruppiert (ein Array pro Produkt) —
+  // die Gruppierung kommt aus dem UI bzw. der Ordnerstruktur, NICHT mehr aus einer
+  // KI-Trennbild-Erkennung. Eine flache Liste = ein einzelnes Produkt.
+  const inputGroups = Array.isArray(allImages[0]) ? allImages : [allImages];
+  const groups = inputGroups.filter(g => Array.isArray(g) && g.length > 0);
+  const flat   = groups.flat();
   logger.stats.totalImages = flat.length;
-  logger.info(`Start: ${flat.length} Bild(er) — Auto-Trennbild-Erkennung aktiv`);
+  logger.info(`Start: ${flat.length} Bild(er) in ${groups.length} Produktgruppe(n)`);
 
   const secUpload = await securityCheck({ phase: 'upload', imageFiles: flat.map(p => ({ path: p })) });
   if (secUpload.block) throw new Error(secUpload.body.error.message);
 
-  // ── Phase 1: Trennbilder erkennen + Gruppierung ─────────────────────────────
-  log.header(`PHASE 1 / 4  Trennbilder erkennen (${flat.length} Bilder)`);
-  const progSep = new ProgressClass(flat.length, 'Trennbilder');
-  progSep.setPhase('Trennbilder');
+  // ── Produktgruppen übernehmen (keine KI mehr nötig) ─────────────────────────
+  log.header(`Produktgruppen (${groups.length})`);
+  log.success(`${groups.length} Produkt(e) aus Gruppierung übernommen`);
 
-  let lastDone = 0;
-  const { groups: detected, items: sepItems } = await groupImagesBySeparator(flat, (done, total, name) => {
-    const delta = done - lastDone;
-    lastDone = done;
-    if (delta <= 0) return;
-    for (let k = 0; k < delta; k++) {
-      progSep.tick(k === delta - 1 ? `${name} (${done}/${total})` : '');
-    }
-  });
-  progSep.done();
-  logger.separators(sepItems, detected);
-  log.success(`${detected.length} Produkt(e) erkannt`);
-
-  // Sanity-Warnungen für die Konsole — alle Details stehen im Audit-Block im Log
-  const totalChunks  = new Set(sepItems.map(it => it.chunkIndex).filter(i => i != null)).size;
-  const failedChunks = new Set(sepItems.filter(it => it.chunkFailed).map(it => it.chunkIndex));
-  if (failedChunks.size > 0) {
-    log.warn(`Trennbild-Erkennung: ${failedChunks.size} Chunk(s) fehlgeschlagen — siehe Log`);
-  }
-  // Wenn JEDER Chunk gefailed ist und die Ursache ein Quota-Hinweis (429) war → früh abbrechen.
-  if (totalChunks > 0 && failedChunks.size === totalChunks) {
-    const reasons = sepItems.map(it => it.failReason || '').join(' | ');
-    if (/429|Too Many Requests|quota|Tageslimit/i.test(reasons)) {
-      throw new Error('Gemini-API Tageslimit erreicht (Free-Tier: 20 Requests/Tag pro Modell). Bitte später erneut versuchen oder Billing in Google AI Studio aktivieren.');
-    }
-  }
-  const suspicious = detected.filter(g => {
-    const tCount = g.productImages.filter(p =>
-      sepItems.find(it => it.path === p)?.isSeparator
-    ).length;
-    return tCount !== 1 || String(g.sku).startsWith('UNKNOWN_');
-  });
-  if (suspicious.length > 0) {
-    log.warn(`Trennbild-Erkennung: ${suspicious.length} verdächtige Gruppe(n) — siehe Log`);
-  }
-
-  const groups = detected.map(g => g.productImages).filter(g => g.length > 0);
-  const withImages      = detected.filter(g => g.productImages.length > 0);
-  const skuByGroupIndex = withImages.map(g => g.sku);
-  const bagByGroupIndex = withImages.map(g => g.bagImage);
+  // SKU kommt jetzt aus der KI-Analyse (Etikett) statt aus einem Trennbild.
+  // bagImage entfällt — es gibt keine separate Tüten-Aufnahme mehr.
+  const skuByGroupIndex = groups.map(() => null);
+  const bagByGroupIndex = groups.map(() => null);
 
   if (groups.length === 0) {
-    log.warn('Keine Produktfotos nach Trennbild-Erkennung übrig');
+    log.warn('Keine Produktgruppen übergeben');
     const stats = logger.finalize(null);
     return { csvPath: null, logPath: logger.path, stats, products: [] };
   }
 
+  const tAfterSep = Date.now();
+
   // ── Phase 2: Duplikate herausfiltern ────────────────────────────────────────
   const flatForDedup = groups.flat();
   const dupTotal = flatForDedup.length;
-  log.header(`PHASE 2 / 4  Duplikate prüfen (${dupTotal} Bilder)`);
+  log.header(`PHASE 1 / 3  Duplikate prüfen (${dupTotal} Bilder)`);
   const prog1 = new ProgressClass(dupTotal, 'Duplikate');
   prog1.setPhase('Duplikate');
   const cleanGroups = [];
@@ -126,9 +100,10 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   }
   flushRegistry();
   prog1.done();
+  const tAfterDedup = Date.now();
 
   // ── Phase 3 + 4: Komprimieren → KI (Fließband, alle Produkte parallel) ──────
-  log.header(`PHASE 3 / 4  Komprimieren & KI (${cleanGroups.length} Produkte)`);
+  log.header(`PHASE 2 / 3  Komprimieren & KI (${cleanGroups.length} Produkte)`);
   const prog2    = new ProgressClass(cleanGroups.length, 'Komprimieren');
   const prog3    = new ProgressClass(cleanGroups.length || 1, 'KI-Analyse');
   prog2.setPhase('Komprimieren');
@@ -228,11 +203,27 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   }
   prog2.done();
   prog3.done();
+  const tAfterKi = Date.now();
   logger.stats.savedMB = totalSavedMB.toFixed(1);
   log.success(`Komprimierung: ${totalSavedMB.toFixed(1)} MB gespart`);
 
+  // SKU-Auto-Vergabe: Produkte ohne von der KI gelesene SKU bekommen eine
+  // fortlaufende, rein numerische SKU (config-gesteuert). Sequenziell vergeben,
+  // damit der CSV-Export und die UI sie bekommen.
+  if (sellerConfig.sku?.autoGenerate && products.length > 0) {
+    const needing = products.filter(p => !(p.ki && p.ki.sku));
+    if (needing.length > 0) {
+      const skus = reserveSkus(needing.length, sellerConfig.sku.start);
+      needing.forEach((p, i) => {
+        p.sku = skus[i];
+        if (p.ki) p.ki.sku = skus[i];
+      });
+      log.dim(`SKU: ${needing.length} automatisch vergeben (ab ${skus[0]})`);
+    }
+  }
+
   // ── Phase 4: CSV-Export ─────────────────────────────────────────────────────
-  log.header('PHASE 4 / 4  CSV-Export');
+  log.header('PHASE 3 / 3  CSV-Export');
   let csvPath = null;
 
   if (products.length > 0) {
@@ -247,7 +238,47 @@ export async function runPipeline(allImages, baseDir, opts = {}) {
   const stats = logger.finalize(csvPath);
   _printFinalSummary(products, stats, csvPath, router);
 
-  return { csvPath, logPath: logger.path, stats, products };
+  const tEnd = Date.now();
+  const phaseMs = {
+    'Gruppierung':   tAfterSep   - t0,
+    'Duplikate':     tAfterDedup - tAfterSep,
+    'Kompr. + KI':   tAfterKi    - tAfterDedup,
+    'CSV-Export':    tEnd        - tAfterKi,
+  };
+  const kiMetrics = getKiMetrics();
+  _printProfile(phaseMs, kiMetrics, tEnd - t0);
+
+  return { csvPath, logPath: logger.path, stats, products, profile: { phaseMs, totalMs: tEnd - t0, ki: kiMetrics } };
+}
+
+// Profil-Report: übersetzt "fühlt sich langsam an" in Sekunden. Wall-Time pro
+// Phase (echte verstrichene Zeit) + Gemini-Call-Bilanz. Wichtig: ki.totalMs ist
+// die SUMME über alle parallelen Calls und kann die Wall-Time übersteigen — eine
+// große Lücke zwischen "Zeit in API (Summe)" und Phasen-Wall-Time bedeutet, dass
+// Parallelität greift; viele Retries/429 zeigen, dass die Quota der Flaschenhals ist.
+function _printProfile(phaseMs, ki, totalMs) {
+  const C = '\x1b[36m', B = '\x1b[1m', Y = '\x1b[33m', G = '\x1b[32m', X = '\x1b[0m';
+  const line = '─'.repeat(56);
+  const s = ms => `${(ms / 1000).toFixed(1)}s`;
+
+  console.log(`\n${B}${C}PROFIL — wo die Zeit hingeht${X}`);
+  console.log(`${C}${line}${X}`);
+  for (const [name, ms] of Object.entries(phaseMs)) {
+    const pct = totalMs > 0 ? Math.round((ms / totalMs) * 100) : 0;
+    console.log(`  ${name.padEnd(16)} ${s(ms).padStart(8)}  ${B}${String(pct).padStart(3)}%${X}`);
+  }
+  console.log(`${C}${line}${X}`);
+  console.log(`  ${B}Gemini-Calls:${X} ${ki.calls}   ${B}Σ API-Zeit:${X} ${s(ki.totalMs)}   ${B}Retries:${X} ${ki.retries}`);
+  if (ki.quota429 || ki.timeouts || ki.serverErr) {
+    console.log(`  ${Y}429/Quota: ${ki.quota429}   Timeouts: ${ki.timeouts}   5xx: ${ki.serverErr}${X}`);
+  }
+  for (const [purpose, v] of Object.entries(ki.byPurpose)) {
+    const flags = [v.quota429 && `${v.quota429}×429`, v.timeouts && `${v.timeouts}×TO`, v.serverErr && `${v.serverErr}×5xx`]
+      .filter(Boolean).join(' ');
+    const avg = v.calls > 0 ? `Ø ${Math.round(v.ms / v.calls)}ms` : '';
+    console.log(`    ${purpose.padEnd(18)} ${String(v.calls).padStart(3)} calls  ${s(v.ms).padStart(8)}  ${avg.padStart(8)}  ${Y}${flags}${X}`);
+  }
+  console.log(`${C}${line}${X}\n`);
 }
 
 function _printFinalSummary(products, stats, csvPath, router) {
@@ -255,7 +286,7 @@ function _printFinalSummary(products, stats, csvPath, router) {
   const line = '═'.repeat(56);
 
   console.log(`\n${B}${C}${line}${X}`);
-  console.log(`${B}${C}  VEYROZE UPLOADER v3 — ABSCHLUSS${X}`);
+  console.log(`${B}${C}  ${sellerConfig.appName.toUpperCase()} UPLOADER v3 — ABSCHLUSS${X}`);
   console.log(`${B}${C}${line}${X}`);
 
   for (const p of products) {
@@ -264,7 +295,7 @@ function _printFinalSummary(products, stats, csvPath, router) {
     const conf  = ki.confidence || '?';
     const color = conf === 'high' ? G : conf === 'medium' ? Y : R;
     const tag   = p.isReview ? `${Y}[REVIEW]${X}` : `${G}[OK]    ${X}`;
-    console.log(`  ${tag} ${title.padEnd(32)} ${color}${conf}${X}  ${ki.preis_eur ?? '—'} EUR`);
+    console.log(`  ${tag} ${title.padEnd(32)} ${color}${conf}${X}  ${ki.preis_eur ?? '—'} ${sellerConfig.currency}`);
   }
 
   console.log(`${B}${C}${line}${X}`);

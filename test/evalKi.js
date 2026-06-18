@@ -1,11 +1,14 @@
 import 'dotenv/config';
 import fs   from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { mockKiAnalyze } from '../src/ki.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const EVAL_DIR  = process.env.EVAL_DIR || 'C:\\Users\\bittn\\Desktop\\Projekte\\Veyroze Bilder';
+// Standard: lokaler eval-data/-Ordner im Projektroot (plattformunabhängig).
+// Pro Produkt ein Unterordner mit Fotos + einer Produkt*.md (Ground Truth).
+// Überschreibbar via EVAL_DIR=/pfad/zum/datensatz npm run eval
+const EVAL_DIR  = process.env.EVAL_DIR || path.join(__dirname, '..', 'eval-data');
 const RESULTS   = path.join(__dirname, 'results');
 
 const G='\x1b[32m', R='\x1b[31m', Y='\x1b[33m', C='\x1b[36m';
@@ -114,17 +117,54 @@ const FIELD_COMPARATORS = {
   leg_opening_cm: withTolerance(TOL_CM),
 };
 
+// ── Mapping: ki.js-Ausgabe → Eval-Felder ─────────────────────────────────────
+// ki.js liefert die Größe als EINEN String ("W30/L32", "30/32", "M", "EU 42")
+// und measurements als Array [{label,value,unit}] mit englischen Labels —
+// nicht als size_w/size_l bzw. measurements.length_cm. Hier wird zurückgemappt.
+
+// W- und L-Wert aus dem Größen-String herausparsen (null bei nicht-W/L-Größen).
+function parseWL(sizeStr) {
+  if (sizeStr == null) return { w: null, l: null };
+  const s = String(sizeStr);
+  let w = null, l = null;
+  const mw = s.match(/W\s*(\d{2,3})/i);
+  const ml = s.match(/L\s*(\d{2,3})/i);
+  if (mw) w = parseInt(mw[1], 10);
+  if (ml) l = parseInt(ml[1], 10);
+  if (w == null && l == null) {
+    const slash = s.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
+    if (slash) { w = parseInt(slash[1], 10); l = parseInt(slash[2], 10); }
+  }
+  return { w, l };
+}
+
+// Ground-Truth nutzt length_cm/waist_cm/leg_opening_cm; der Prompt erzeugt für
+// Jeans die Labels Waist/Inseam/Leg opening. Synonyme abbilden.
+// ANNAHME: length_cm = Innenbeinlänge (Inseam). Falls die Ground-Truth die
+// Gesamtlänge meint, die length_cm-Synonyme hier anpassen.
+const MEAS_SYNONYMS = {
+  length_cm:      ['length', 'inseam', 'inside leg', 'innenbein', 'innenbeinlange', 'schrittlange'],
+  waist_cm:       ['waist', 'bund', 'bundweite'],
+  leg_opening_cm: ['leg opening', 'leg-opening', 'hem', 'beinoffnung', 'saum'],
+};
+function getMeasurement(measurements, canonicalKey) {
+  if (!Array.isArray(measurements)) return null;
+  const wanted = MEAS_SYNONYMS[canonicalKey] || [];
+  const hit = measurements.find(m => wanted.includes(normStr(m?.label)));
+  return hit ? hit.value : null;
+}
+
 function getKiField(kiResult, field) {
   switch (field) {
-    case 'brand':   return kiResult.marke;
+    case 'brand':   return kiResult.marke ?? kiResult.brand;
     case 'model':   return kiResult.modell;
-    case 'size_w':  return kiResult.size_w;
-    case 'size_l':  return kiResult.size_l;
+    case 'size_w':  return parseWL(kiResult.size ?? kiResult.groesse).w;
+    case 'size_l':  return parseWL(kiResult.size ?? kiResult.groesse).l;
     case 'country': return kiResult.country_of_origin;
     case 'sku':     return kiResult.sku;
-    case 'length_cm':      return kiResult.measurements?.length_cm;
-    case 'waist_cm':       return kiResult.measurements?.waist_cm;
-    case 'leg_opening_cm': return kiResult.measurements?.leg_opening_cm;
+    case 'length_cm':      return getMeasurement(kiResult.measurements, 'length_cm');
+    case 'waist_cm':       return getMeasurement(kiResult.measurements, 'waist_cm');
+    case 'leg_opening_cm': return getMeasurement(kiResult.measurements, 'leg_opening_cm');
   }
 }
 
@@ -314,7 +354,14 @@ async function main() {
   saveSnapshot(agg, results);
 }
 
-main().catch(err => {
-  console.error(`${R}Eval crashed:${X}`, err);
-  process.exit(1);
-});
+// Nur ausführen, wenn die Datei direkt gestartet wurde (npm run eval) — beim
+// Importieren (Tests) bleiben die Helfer nutzbar, ohne main() auszulösen.
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectRun) {
+  main().catch(err => {
+    console.error(`${R}Eval crashed:${X}`, err);
+    process.exit(1);
+  });
+}
+
+export { parseWL, getMeasurement, getKiField, compareFields };

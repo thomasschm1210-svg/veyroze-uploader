@@ -6,3 +6,8 @@ uploads/
 input/
 .claude/settings.local.json
 test/results/
+config/seller.config.js
+config/sku-counter.json
+config/seller.overrides.json
+eval-data/*
+!eval-data/README.md
