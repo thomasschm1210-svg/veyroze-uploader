@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { sellerConfig } from '../config/seller.config.js';
 
 const HEADERS = [
   'Handle',
@@ -12,6 +13,7 @@ const HEADERS = [
   'Option1 Name',
   'Option1 Value',
   'Variant SKU',
+  'Variant Grams',
   'Variant Price',
   'Variant Compare At Price',
   'Variant Inventory Qty',
@@ -52,36 +54,41 @@ function buildRow(fields) {
 export function exportToCSV(products, outputPath) {
   const rows = [HEADERS.map(csvCell).join(',')];
 
+  const published = sellerConfig.statusDefault === 'active' ? 'TRUE' : 'FALSE';
+
   for (const { ki, images, index } of products) {
-    const title  = ki.titel_vorschlag || `Produkt ${index}`;
+    const title  = ki.titel_vorschlag || `Item ${index}`;
     const handle = toHandle(title);
     const sku    = ki.sku || '';
     const tags   = Array.isArray(ki.tags) ? ki.tags.join(', ') : (ki.tags || '');
     const size   = ki.size_corrected || ki.size_label || ki.groesse || '';
     const body   = `<p>${(ki.beschreibung || '').replace(/\n/g, '<br>')}</p>`;
+    const grams  = Math.round((ki.shipping_weight_kg ?? sellerConfig.shipping.defaultWeightKg) * 1000);
+    const price  = ki.suggested_price ?? ki.preis_eur ?? sellerConfig.defaultPrice;
 
     rows.push(buildRow({
       'Handle':                       handle,
       'Title':                        title,
       'Body (HTML)':                  body,
-      'Vendor':                       ki.marke || '',
-      'Product Category':             'Apparel & Accessories > Clothing > Pants',
-      'Type':                         'Jeans',
+      'Vendor':                       sellerConfig.vendor,
+      'Product Category':             sellerConfig.productCategory,
+      'Type':                         ki.kategorie || ki.produkttyp || sellerConfig.productType,
       'Tags':                         tags,
-      'Published':                    'FALSE',
-      'Option1 Name':                 'Größe',
+      'Published':                    published,
+      'Option1 Name':                 sellerConfig.optionName,
       'Option1 Value':                size || 'One Size',
       'Variant SKU':                  sku,
-      'Variant Price':                '',
+      'Variant Grams':                String(grams),
+      'Variant Price':                price,
       'Variant Compare At Price':     '',
-      'Variant Inventory Qty':        '1',
-      'Variant Inventory Policy':     'deny',
-      'Variant Fulfillment Service':  'manual',
-      'Variant Requires Shipping':    'TRUE',
+      'Variant Inventory Qty':        String(sellerConfig.inventory.qty),
+      'Variant Inventory Policy':     sellerConfig.inventory.policy,
+      'Variant Fulfillment Service':  sellerConfig.inventory.fulfillmentService,
+      'Variant Requires Shipping':    sellerConfig.inventory.requiresShipping ? 'TRUE' : 'FALSE',
       'Image Src':                    images[0] || '',
       'Image Position':               '1',
       'Image Alt Text':               title,
-      'Status':                       'draft',
+      'Status':                       sellerConfig.statusDefault,
     }));
 
     images.slice(1).forEach((src, i) => {
@@ -89,7 +96,7 @@ export function exportToCSV(products, outputPath) {
         'Handle':         handle,
         'Image Src':      src,
         'Image Position': String(i + 2),
-        'Image Alt Text': `${title} — Bild ${i + 2}`,
+        'Image Alt Text': `${title} — image ${i + 2}`,
       }));
     });
   }

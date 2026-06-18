@@ -9,12 +9,59 @@ import { groupImages }  from './src/groupImages.js';
 import { initRegistry } from './src/deduplicator.js';
 import { createShopifyDraft } from './src/shopify.js';
 import { securityCheck, securityHeaders } from './src/security/index.js';
+import { sellerConfig } from './config/seller.config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// ── Seller-Config-Overrides (aus der Settings-UI) ────────────────────────────
+// Editierbare Werte landen in einer separaten JSON-Datei und werden über die
+// (per import geteilte) Live-sellerConfig gelegt — keine riskante Manipulation
+// der JS-Config. Mutation der geteilten Objekt-Referenz wirkt sofort in allen
+// Modulen (ki.js, csvExport.js, pipeline.js …).
+const OVERRIDES_FILE = path.join(__dirname, 'config', 'seller.overrides.json');
+
+function deepMerge(target, src) {
+  for (const k of Object.keys(src)) {
+    const v = src[k];
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      target[k] = (target[k] && typeof target[k] === 'object') ? target[k] : {};
+      deepMerge(target[k], v);
+    } else target[k] = v;
+  }
+  return target;
+}
+
+function loadOverrides() {
+  try { return JSON.parse(fs.readFileSync(OVERRIDES_FILE, 'utf8')); }
+  catch { return {}; }
+}
+
+// Beim Start persistierte Overrides anwenden.
+deepMerge(sellerConfig, loadOverrides());
+
+function publicConfig() {
+  return {
+    appName:          sellerConfig.appName,
+    currency:         sellerConfig.currency,
+    language:         sellerConfig.language,
+    dbName:           sellerConfig.dbName,
+    vendor:           sellerConfig.vendor,
+    productType:      sellerConfig.productType,
+    statusDefault:    sellerConfig.statusDefault,
+    locationName:     sellerConfig.inventory?.locationName ?? '',
+    tagDiff:          sellerConfig.tags?.diff ?? '',
+    tagPlug:          sellerConfig.tags?.plug ?? '',
+    countryFallback:  sellerConfig.countryOfOriginFallback ?? '',
+    skuAutoGenerate:  sellerConfig.sku?.autoGenerate ?? false,
+    skuStart:         sellerConfig.sku?.start ?? 10001,
+    shopifyConnected: Boolean(process.env.SHOPIFY_SHOP && process.env.SHOPIFY_TOKEN),
+    aiActive:         Boolean(process.env.GEMINI_API_KEY),
+  };
+}
 
 const app = express();
 app.use(securityHeaders());
@@ -122,22 +169,28 @@ app.post('/api/run', express.json(), async (req, res) => {
   res.json({ started: true });
 
   try {
-    let flatImages;
+    // Die Gruppierung aus dem UI (ein Array pro Produkt) ist die Wahrheit und wird
+    // 1:1 an die Pipeline durchgereicht — keine KI-Trennbild-Erkennung mehr. Ohne
+    // explizite Gruppen gilt: ganzer Ordner = ein Produkt.
+    let imageGroups;
     if (rawGroups?.length) {
-      flatImages = rawGroups.flat()
-        .map(name => path.join(runDir, name))
-        .filter(p => fs.existsSync(p));
+      imageGroups = rawGroups
+        .map(grp => (grp || [])
+          .map(name => path.join(runDir, name))
+          .filter(p => fs.existsSync(p)))
+        .filter(grp => grp.length > 0);
     } else {
       const { groups: g } = await groupImages(runDir);
-      flatImages = g.flat();
+      imageGroups = g;
     }
 
-    if (!flatImages.length) {
+    const imageCount = imageGroups.reduce((sum, g) => sum + g.length, 0);
+    if (!imageCount) {
       sendEvent(runId, 'error', { msg: 'Keine Bilder verarbeitbar' });
       return;
     }
 
-    sendEvent(runId, 'start', { images: flatImages.length });
+    sendEvent(runId, 'start', { images: imageCount });
 
     initRegistry(runDir);
 
@@ -153,7 +206,7 @@ app.post('/api/run', express.json(), async (req, res) => {
       measurementImages: (p.measurementImages || []).map(toUrl).filter(Boolean),
     });
 
-    const result = await runPipeline(flatImages, runDir, {
+    const result = await runPipeline(imageGroups, runDir, {
       ProgressClass: makeProgressClass(runId),
       folderName: folderName || '',
       onProduct: (p) => sendEvent(runId, 'product-complete', mapPaths(p)),
@@ -224,7 +277,56 @@ app.get('/api/csv/:runId/:file', (req, res) => {
   res.download(filePath);
 });
 
+// Öffentliche, nicht-sensible Config für den Client (Branding/Locale + IndexedDB-Name).
+// shopifyConnected ist nur ein Boolean — Shop/Token werden NIE an den Client gegeben.
+app.get('/api/config/public', (req, res) => {
+  res.json(publicConfig());
+});
+
+// Editierbare Settings speichern. Strikte Whitelist — nur unkritische Felder,
+// keine Secrets (die liegen in .env), kein dbName (würde IndexedDB verwaisen).
+app.post('/api/config', express.json(), async (req, res) => {
+  const secHttp = await securityCheck({ phase: 'http', ip: req.ip });
+  if (secHttp.block) return res.status(secHttp.status).json(secHttp.body);
+
+  const b  = req.body || {};
+  const nz = (v, max = 60) => (typeof v === 'string' && v.trim()) ? v.trim().slice(0, max) : undefined;
+  const ov = {};
+
+  if (nz(b.appName)     !== undefined) ov.appName     = nz(b.appName);
+  if (nz(b.vendor)      !== undefined) ov.vendor      = nz(b.vendor);
+  if (nz(b.productType) !== undefined) ov.productType = nz(b.productType);
+  if (nz(b.currency, 8) !== undefined) ov.currency    = nz(b.currency, 8);
+  if (['draft', 'active', 'archived'].includes(b.statusDefault)) ov.statusDefault = b.statusDefault;
+  if (nz(b.countryOfOriginFallback) !== undefined) ov.countryOfOriginFallback = nz(b.countryOfOriginFallback);
+  if (nz(b.locationName) !== undefined) ov.inventory = { locationName: nz(b.locationName) };
+
+  const tags = {};
+  if (nz(b.tagDiff, 40) !== undefined) tags.diff = nz(b.tagDiff, 40);
+  if (nz(b.tagPlug, 40) !== undefined) tags.plug = nz(b.tagPlug, 40);
+  if (Object.keys(tags).length) ov.tags = tags;
+
+  const sku = {};
+  if (typeof b.skuAutoGenerate === 'boolean') sku.autoGenerate = b.skuAutoGenerate;
+  const start = parseInt(b.skuStart, 10);
+  if (Number.isInteger(start) && start >= 1000 && start <= 99999999) sku.start = start;
+  if (Object.keys(sku).length) ov.sku = sku;
+
+  // Live-Config sofort aktualisieren …
+  deepMerge(sellerConfig, ov);
+  // … und persistieren (akkumuliert mit bestehenden Overrides).
+  try {
+    const merged = deepMerge(loadOverrides(), ov);
+    fs.mkdirSync(path.dirname(OVERRIDES_FILE), { recursive: true });
+    fs.writeFileSync(OVERRIDES_FILE, JSON.stringify(merged, null, 2), 'utf8');
+  } catch (e) {
+    return res.status(500).json({ error: 'Konnte Settings nicht speichern: ' + e.message });
+  }
+
+  res.json(publicConfig());
+});
+
 const PORT = process.env.PORT || 3737;
 app.listen(PORT, () => {
-  console.log(`Veyroze running at http://localhost:${PORT}`);
+  console.log(`${sellerConfig.appName} running at http://localhost:${PORT}`);
 });

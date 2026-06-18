@@ -1,5 +1,7 @@
 /**
- * End-to-End Test v3 — volle Pipeline inkl. Deduplicator, Compressor, FileRouter, RunLogger.
+ * End-to-End Test v4 — volle Pipeline mit EXPLIZITER Gruppierung
+ * (ein Array pro Produkt) statt KI-Trennbild-Erkennung.
+ * Prüft: Dedup, Compressor, FileRouter, RunLogger, CSV-Export.
  */
 
 import path    from 'path';
@@ -7,8 +9,6 @@ import fs      from 'fs';
 import { fileURLToPath } from 'url';
 
 import { generateTestImages, GROUND_TRUTH } from './generateTestImages.js';
-import { isSeparator }    from '../src/separatorDetector.js';
-import { groupImages }    from '../src/groupImages.js';
 import { runPipeline }    from '../src/pipeline.js';
 import { initRegistry, resetRegistry } from '../src/deduplicator.js';
 import { terminateOCR }   from '../src/ocr.js';
@@ -29,12 +29,8 @@ function bar(n, total, w = 30) {
   return `[${G}${'█'.repeat(f)}${X}${'░'.repeat(w - f)}] ${n}/${total}`;
 }
 
-function norm(v) { return String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
-function fuzzy(a, e) {
-  if (!e) return true;
-  return norm(a) === norm(e) || norm(a).includes(norm(e)) || norm(e).includes(norm(a));
-}
-
+// Produktgruppen aus der Ground Truth: an jedem Separator-Marker eine neue Gruppe,
+// Separator-Bilder selbst gehören keinem Produkt an (gibt es im neuen Modell nicht).
 function expectedGroups() {
   const groups = []; let cur = [];
   for (const e of GROUND_TRUTH) {
@@ -45,68 +41,43 @@ function expectedGroups() {
   return groups;
 }
 
+function groupPaths(dir) {
+  return expectedGroups().map(g => g.map(e => path.join(dir, e.file)));
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
-async function testSeparator() {
-  h('TEST 1 — Trennbild-Erkennung');
-  const seps  = GROUND_TRUTH.filter(e => e.separator).map(e => path.join(FIXTURES, e.file));
-  const prods = GROUND_TRUTH.filter(e => !e.separator).map(e => path.join(FIXTURES, e.file));
-  let correct = 0;
-
-  for (const f of seps) {
-    const r = await isSeparator(f, 'trenner');
-    r ? (correct++, ok(`${path.basename(f)} → Separator`)) : fail(`${path.basename(f)} → MISS`);
-  }
-  for (const f of prods) {
-    const r = await isSeparator(f, 'trenner');
-    !r ? (correct++, ok(`${path.basename(f)} → Produkt`)) : fail(`${path.basename(f)} → False Positive`);
-  }
-  const total = seps.length + prods.length;
-  console.log(`\n  ${bar(correct, total)}`);
-  return { name: 'Trennbild-Erkennung', correct, total };
-}
-
-async function testGrouping() {
-  h('TEST 2 — Bildgruppierung');
-  const { groups, separators } = await groupImages(FIXTURES, 'trenner');
-  const expected = expectedGroups();
-
-  info(`Erwartet: ${expected.length} Gruppen  |  Gefunden: ${groups.length}  |  Separatoren: ${separators.length}`);
-
-  let correct = 0;
-  for (let i = 0; i < expected.length; i++) {
-    const exp = expected[i].length, got = groups[i]?.length ?? 0;
-    exp === got
-      ? (correct++, ok(`Gruppe ${i+1}: ${got} Bilder`))
-      : fail(`Gruppe ${i+1}: erwartet ${exp}, gefunden ${got}`);
-  }
-  console.log(`\n  ${bar(correct, expected.length)}`);
-  return { name: 'Bildgruppierung', correct, total: expected.length };
-}
-
 async function testFullPipeline() {
-  h('TEST 3 — Volle Pipeline (Dedup · Compress · OCR · CSV · Logs)');
+  h('TEST 1 — Volle Pipeline (Dedup · Compress · KI · CSV · Logs)');
 
-  // Frisches Verzeichnis für Pipeline-Lauf
   const runDir = path.join(RESULTS, 'pipeline_run');
   if (fs.existsSync(runDir)) fs.rmSync(runDir, { recursive: true });
   fs.mkdirSync(runDir, { recursive: true });
 
-  // Fixtures nach runDir kopieren
-  fs.readdirSync(FIXTURES).forEach(f => {
-    fs.copyFileSync(path.join(FIXTURES, f), path.join(runDir, f));
-  });
+  // Nur die Produktbilder nach runDir kopieren (keine Trenner mehr)
+  const groups = groupPaths(FIXTURES);
+  for (const grp of groups) {
+    for (const src of grp) fs.copyFileSync(src, path.join(runDir, path.basename(src)));
+  }
+  const runGroups = groups.map(g => g.map(p => path.join(runDir, path.basename(p))));
 
   resetRegistry(runDir);
   initRegistry(runDir);
 
-  const { groups, separators } = await groupImages(runDir, 'trenner');
-  info(`Gruppen: ${groups.length}  |  Separatoren: ${separators.length}`);
+  info(`Gruppen (Produkte): ${runGroups.length}`);
+  const { csvPath, logPath, stats, products } = await runPipeline(runGroups, runDir, {});
 
-  const { csvPath, logPath, stats } = await runPipeline(groups, runDir, { separators });
+  // ── A) Produktanzahl ──
+  h('  A) Produktanzahl');
+  const expectedCount = runGroups.length;
+  const gotCount = products.length;
+  const countOk = gotCount === expectedCount ? 1 : 0;
+  countOk
+    ? ok(`${gotCount} Produkte (erwartet ${expectedCount})`)
+    : fail(`${gotCount} Produkte, erwartet ${expectedCount}`);
 
-  // ── Subtest A: Ordnerstruktur ──
-  h('  A) Ordnerstruktur');
+  // ── B) Ordnerstruktur ──
+  h('  B) Ordnerstruktur');
   const checks = [
     ['_verarbeitet',  fs.existsSync(path.join(runDir, '_verarbeitet'))],
     ['_review',       fs.existsSync(path.join(runDir, '_review'))],
@@ -119,61 +90,52 @@ async function testFullPipeline() {
     exists ? (structOk++, ok(name + '/')) : fail(name + '/ fehlt');
   });
 
-  // ── Subtest B: CSV vorhanden ──
-  h('  B) CSV-Export');
-  const csvExists  = csvPath && fs.existsSync(csvPath);
-  const csvContent = csvExists ? fs.readFileSync(csvPath, 'utf8') : '';
-  const csvLines   = csvContent.split('\n').filter(Boolean);
+  // ── C) CSV-Export ──
+  h('  C) CSV-Export');
+  const csvExists = csvPath && fs.existsSync(csvPath);
   csvExists ? ok(`CSV vorhanden: ${path.basename(csvPath)}`) : fail('CSV fehlt');
-  info(`CSV: ${csvLines.length - 1} Produkt-Zeilen`);
-  let csvOk = csvExists ? 1 : 0;
+  const csvOk = csvExists ? 1 : 0;
 
-  // ── Subtest C: Log-Datei ──
-  h('  C) Log-Datei');
+  // ── D) Log-Datei ──
+  h('  D) Log-Datei');
   const logExists  = logPath && fs.existsSync(logPath);
   const logContent = logExists ? fs.readFileSync(logPath, 'utf8') : '';
   logExists ? ok(`Log vorhanden: ${path.basename(logPath)}`) : fail('Log fehlt');
   const logHasSummary = logContent.includes('ZUSAMMENFASSUNG');
   logHasSummary ? ok('Log enthält ZUSAMMENFASSUNG') : fail('ZUSAMMENFASSUNG fehlt im Log');
-  let logOk = (logExists ? 1 : 0) + (logHasSummary ? 1 : 0);
+  const logOk = (logExists ? 1 : 0) + (logHasSummary ? 1 : 0);
 
-  // ── Subtest D: Duplikat-Erkennung ──
-  h('  D) Duplikat-Erkennung');
-  // Duplikat simulieren: eine Fixture zweimal kopieren
+  info(`Verarbeitet: ${stats.processed} · Review: ${stats.reviewItems} · Fehler: ${stats.errors}`);
+
+  const totalSubs   = 1 + checks.length + 1 + 2;
+  const correctSubs = countOk + structOk + csvOk + logOk;
+  console.log(`\n  ${bar(correctSubs, totalSubs)}`);
+  return { name: 'Volle Pipeline', correct: correctSubs, total: totalSubs };
+}
+
+async function testDeduplication() {
+  h('TEST 2 — Duplikat-Erkennung in einer Produktgruppe');
+
   const dupDir = path.join(RESULTS, 'dup_test');
   if (fs.existsSync(dupDir)) fs.rmSync(dupDir, { recursive: true });
   fs.mkdirSync(dupDir, { recursive: true });
 
+  // Eine Produktgruppe mit einem doppelten Bild
   const src = path.join(FIXTURES, '001_nike_airmax_front.jpg');
-  fs.copyFileSync(src, path.join(dupDir, '001_original.jpg'));
-  fs.copyFileSync(src, path.join(dupDir, '002_duplikat.jpg'));
-  // Trenner damit wir Gruppen haben
-  const sep = path.join(FIXTURES, '003_trenner.jpg');
-  fs.copyFileSync(sep, path.join(dupDir, '003_trenner.jpg'));
+  const a = path.join(dupDir, '001_original.jpg');
+  const b = path.join(dupDir, '002_duplikat.jpg');
+  fs.copyFileSync(src, a);
+  fs.copyFileSync(src, b);
 
   resetRegistry(dupDir);
   initRegistry(dupDir);
 
-  const { groups: dupGroups, separators: dupSeps } = await groupImages(dupDir, 'trenner');
-  const { stats: dupStats } = await runPipeline(dupGroups, dupDir, { separators: dupSeps });
+  const { stats } = await runPipeline([[a, b]], dupDir, {});
+  const dupOk = stats.duplicates > 0 ? 1 : 0;
+  dupOk ? ok(`Duplikat erkannt (${stats.duplicates})`) : fail('Kein Duplikat erkannt');
 
-  dupStats.duplicates > 0
-    ? ok(`Duplikat erkannt (${dupStats.duplicates})`)
-    : fail('Kein Duplikat erkannt');
-  const dupOk = dupStats.duplicates > 0 ? 1 : 0;
-
-  // ── Subtest E: Statistiken ──
-  h('  E) Pipeline-Statistiken');
-  info(`Verarbeitet: ${stats.processed}`);
-  info(`Review:      ${stats.reviewItems}`);
-  info(`Fehler:      ${stats.errors}`);
-  info(`Duplikate:   ${stats.duplicates}`);
-  info(`Gespart:     ${stats.savedMB} MB`);
-
-  const totalSubs = checks.length + 1 + 2 + 1;
-  const correctSubs = structOk + csvOk + logOk + dupOk;
-  console.log(`\n  ${bar(correctSubs, totalSubs)}`);
-  return { name: 'Volle Pipeline', correct: correctSubs, total: totalSubs };
+  console.log(`\n  ${bar(dupOk, 1)}`);
+  return { name: 'Duplikat-Erkennung', correct: dupOk, total: 1 };
 }
 
 // ─── Finalauswertung ─────────────────────────────────────────────────────────
@@ -196,13 +158,14 @@ function report(results) {
   console.log(`${B}${C}${line}${X}`);
   console.log(`  ${B}GESAMT                         ${col}${overall}%${X}`);
   console.log(`${B}${C}${line}${X}\n`);
+  return overall;
 }
 
 // ─── Runner ──────────────────────────────────────────────────────────────────
 
 async function run() {
   console.log(`\n${B}${C}╔══════════════════════════════════════════════╗${X}`);
-  console.log(`${B}${C}║   VEYROZE v3 — END-TO-END TEST               ║${X}`);
+  console.log(`${B}${C}║   END-TO-END TEST v4 (explizite Gruppierung) ║${X}`);
   console.log(`${B}${C}╚══════════════════════════════════════════════╝${X}`);
 
   h('SCHRITT 0 — Testbilder generieren');
@@ -211,12 +174,12 @@ async function run() {
   ok(`${GROUND_TRUTH.length} Bilder → ${FIXTURES}`);
 
   const results = [];
-  results.push(await testSeparator());
-  results.push(await testGrouping());
   results.push(await testFullPipeline());
-  report(results);
+  results.push(await testDeduplication());
+  const overall = report(results);
 
   await terminateOCR();
+  if (overall < 80) process.exit(1);
 }
 
 run().catch(async err => {
